@@ -1,41 +1,74 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import type {
+  AppConfig,
+  Category,
+  DailyHintLog,
+  Difficulty,
+  Question,
+  Records,
+  SessionAnswer,
+  SessionReport,
+} from './types';
+import { CATEGORY_ORDER } from './data/defaultQuestions';
+import { calculatePoints, checkQuestionAnswer, formatReadableAnswer } from './logic/scoring';
+import { consumeHint, evaluateAttemptOutcome, getFreeHintsRemaining } from './logic/hints';
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Award, BarChart3, BookOpen, Check, ChevronRight,
-  CircleHelp, Copy, Download, Edit3, FileJson, Flame, Gauge, GraduationCap, History, Lightbulb,
-  ListChecks, Minus, Pencil, Plus, RotateCcw, Save, Settings, ShieldCheck, Sparkles,
-  Target, Trash2, Trophy, Upload, X, Zap,
-} from 'lucide-react';
-import type { Category, Difficulty, Question, Records, SessionAnswer, SessionReport } from './data';
-import { categoryDescriptions, categoryLabels, defaultQuestions, difficultyLabels, emptyQuestion } from './data';
-import { answersMatch, calculatePoints, difficultyMultipliers, getStreakMultiplier } from './scoring';
+  loadConfig,
+  loadDailyHintLog,
+  loadHistory,
+  loadQuestions,
+  loadRecords,
+  saveConfig,
+  saveDailyHintLog,
+  saveHistory,
+  saveQuestions,
+  saveRecords,
+} from './logic/storage';
+import { StudentSetup } from './components/StudentSetup';
+import { StudentPlay, type PlayQuestionState } from './components/StudentPlay';
+import { StudentResults } from './components/StudentResults';
+import { TeacherAdmin } from './components/TeacherAdmin';
 
-const STORAGE = { questions: 'math-quest-questions', records: 'math-quest-records', history: 'math-quest-history', hints: 'math-quest-hints' };
-const categoryOrder: Category[] = ['multiple-choice', 'matching', 'missing', 'true-false', 'sorting'];
+type StudentView = 'setup' | 'play' | 'results';
 
-type View = 'setup' | 'play' | 'results' | 'teacher';
-type TeacherMode = 'list' | 'form';
-
-type PlayQuestionState = { question: Question; selected: string; selectedItems: string[]; matched: Record<string, string>; submitted: boolean; correct: boolean; firstAttempt: boolean; points: number; hintUsed: boolean; };
-
-const initialRecords: Records = { bestScore: 0, longestStreak: 0, totalQuestions: 0, firstAttemptAccuracy: 0, totalHints: 0 };
-
-function readStorage<T>(key: string, fallback: T): T {
-  try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; } catch { return fallback; }
+function isAdminPath(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  return normalized === '/admin' || normalized.startsWith('/admin/');
 }
 
-function writeStorage(key: string, value: unknown): void { localStorage.setItem(key, JSON.stringify(value)); }
+function createPlayState(question: Question): PlayQuestionState {
+  return {
+    question,
+    selected: '',
+    selectedItems: [],
+    matched: {},
+    submitted: false,
+    correct: false,
+    firstAttempt: true,
+    pointsDelta: 0,
+    hintUsed: false,
+    hintType: 'none',
+  };
+}
 
 function App() {
-  const [view, setView] = useState<View>('setup');
-  const [teacherMode, setTeacherMode] = useState<TeacherMode>('list');
-  const [questions, setQuestions] = useState<Question[]>(() => readStorage(STORAGE.questions, defaultQuestions));
-  const [records, setRecords] = useState<Records>(() => readStorage(STORAGE.records, initialRecords));
-  const [history, setHistory] = useState<SessionReport[]>(() => readStorage(STORAGE.history, []));
+  const [pathname, setPathname] = useState<string>(() => window.location.pathname);
+  const [questions, setQuestions] = useState<Question[]>(loadQuestions);
+  const [config, setConfig] = useState<AppConfig>(loadConfig);
+  const [records, setRecords] = useState<Records>(loadRecords);
+  const [history, setHistory] = useState<SessionReport[]>(loadHistory);
+  const [hintLog, setHintLog] = useState<DailyHintLog>(loadDailyHintLog);
+
+  // Student session state
+  const [studentView, setStudentView] = useState<StudentView>('setup');
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
-  const [orderedCategories, setOrderedCategories] = useState<Category[]>(categoryOrder);
-  const [questionsPerCategory, setQuestionsPerCategory] = useState(2);
-  const [playIndex, setPlayIndex] = useState(0);
+  const [orderedCategories, setOrderedCategories] = useState<Category[]>(CATEGORY_ORDER);
+  const [questionsPerCategory, setQuestionsPerCategory] = useState<number>(
+    () => loadConfig().lesson.questionsPerCategory
+  );
+
   const [playQuestions, setPlayQuestions] = useState<Question[]>([]);
+  const [playIndex, setPlayIndex] = useState(0);
   const [playState, setPlayState] = useState<PlayQuestionState | null>(null);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
@@ -43,167 +76,251 @@ function App() {
   const [mistakes, setMistakes] = useState(0);
   const [hintsUsed, setHintsUsed] = useState(0);
   const [sessionAnswers, setSessionAnswers] = useState<SessionAnswer[]>([]);
-  const [showHistory, setShowHistory] = useState(false);
-  const [questionForm, setQuestionForm] = useState<Question>(emptyQuestion);
-  const [teacherSearch, setTeacherSearch] = useState('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [lastReport, setLastReport] = useState<SessionReport | null>(null);
 
-  const today = new Date().toISOString().slice(0, 10);
-  const hintLog = readStorage<{ date: string; used: number }>(STORAGE.hints, { date: today, used: 0 });
-  const freeHintsRemaining = Math.max(0, 2 - (hintLog.date === today ? hintLog.used : 0));
-  const currentProgress = playQuestions.length ? ((playIndex + (playState?.submitted ? 1 : 0)) / playQuestions.length) * 100 : 0;
+  useEffect(() => {
+    const onPopState = () => setPathname(window.location.pathname);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
-  useEffect(() => writeStorage(STORAGE.questions, questions), [questions]);
-  useEffect(() => writeStorage(STORAGE.records, records), [records]);
-  useEffect(() => writeStorage(STORAGE.history, history), [history]);
+  useEffect(() => saveQuestions(questions), [questions]);
+  useEffect(() => saveConfig(config), [config]);
+  useEffect(() => saveRecords(records), [records]);
+  useEffect(() => saveHistory(history), [history]);
+  useEffect(() => saveDailyHintLog(hintLog), [hintLog]);
 
-  function openTeacher(): void { setView('teacher'); setTeacherMode('list'); }
-  function openStudent(): void { setView('setup'); }
+  // Separate Teacher Workspace at /admin (no UI switch button)
+  if (isAdminPath(pathname)) {
+    return (
+      <TeacherAdmin
+        questions={questions}
+        setQuestions={setQuestions}
+        config={config}
+        setConfig={setConfig}
+      />
+    );
+  }
 
-  function startSession(): void {
-    const chosen = orderedCategories.flatMap((category) => questions.filter((question) => question.category === category && question.difficulty === difficulty).slice(0, questionsPerCategory));
-    const fallback = orderedCategories.flatMap((category) => questions.filter((question) => question.category === category).slice(0, questionsPerCategory));
-    const sessionQuestions = chosen.length >= orderedCategories.length ? chosen : fallback;
-    if (!sessionQuestions.length) return;
+  const freeHintsRemaining = getFreeHintsRemaining(hintLog, config.scoring);
+
+  const moveCategory = (index: number, direction: -1 | 1) => {
+    const target = index + direction;
+    if (target < 0 || target >= orderedCategories.length) return;
+    const next = [...orderedCategories];
+    [next[index], next[target]] = [next[target], next[index]];
+    setOrderedCategories(next);
+  };
+
+  const startSession = () => {
+    const pool = config.lesson.onlyLessonQuestions
+      ? questions.filter((q) => q.inLesson !== false)
+      : questions;
+
+    const sessionQuestions = orderedCategories.flatMap((category) => {
+      const exact = pool
+        .filter((q) => q.category === category && q.difficulty === difficulty)
+        .slice(0, questionsPerCategory);
+      if (exact.length > 0) return exact;
+      return pool.filter((q) => q.category === category).slice(0, questionsPerCategory);
+    });
+
+    if (sessionQuestions.length === 0) return;
+
     setPlayQuestions(sessionQuestions);
     setPlayIndex(0);
     setPlayState(createPlayState(sessionQuestions[0]));
-    setScore(0); setStreak(0); setBestStreak(0); setMistakes(0); setHintsUsed(0); setSessionAnswers([]); setView('play');
-  }
+    setScore(0);
+    setStreak(0);
+    setBestStreak(0);
+    setMistakes(0);
+    setHintsUsed(0);
+    setSessionAnswers([]);
+    setStudentView('play');
+  };
 
-  function createPlayState(question: Question): PlayQuestionState { return { question, selected: '', selectedItems: [], matched: {}, submitted: false, correct: false, firstAttempt: true, points: 0, hintUsed: false }; }
+  const updatePlayState = (patch: Partial<PlayQuestionState>) => {
+    setPlayState((current) => (current ? { ...current, ...patch } : current));
+  };
 
-  function updatePlayState(patch: Partial<PlayQuestionState>): void { setPlayState((current) => current ? { ...current, ...patch } : current); }
-
-  function useHint(): void {
+  const handleUseHint = () => {
     if (!playState || playState.submitted || playState.hintUsed) return;
-    const nextLog = { date: today, used: hintLog.date === today ? hintLog.used + 1 : 1 };
-    writeStorage(STORAGE.hints, nextLog); setHintsUsed((value) => value + 1); updatePlayState({ hintUsed: true });
-  }
+    const { nextLog, hintType } = consumeHint(hintLog, config.scoring);
+    setHintLog(nextLog);
+    setHintsUsed((value) => value + 1);
+    updatePlayState({ hintUsed: true, hintType });
+  };
 
-  function getAnswerValue(): string {
-    if (!playState) return '';
-    if (playState.question.category === 'matching') return Object.entries(playState.matched).map(([left, right]) => `${left}=${right}`).join('|');
-    if (playState.question.category === 'sorting') return playState.selectedItems.join('|');
-    return playState.selected;
-  }
+  const getSubmittedValue = (state: PlayQuestionState, directValue?: string): string => {
+    if (directValue !== undefined) return directValue;
+    if (state.question.category === 'matching') {
+      return Object.entries(state.matched)
+        .map(([left, right]) => `${left}=${right}`)
+        .join('|');
+    }
+    if (state.question.category === 'sorting') {
+      return state.selectedItems.join('|');
+    }
+    return state.selected;
+  };
 
-  function submitAnswer(): void {
+  const handleSubmit = (directValue?: string) => {
     if (!playState || playState.submitted) return;
     const { question } = playState;
-    const value = getAnswerValue();
-    const correct = question.category === 'matching'
-      ? question.answer.split('|').sort().join('|') === value.split('|').sort().join('|')
-      : answersMatch(value, question.answer, question.alternatives);
+    const value = getSubmittedValue(playState, directValue);
+    const isCorrect = checkQuestionAnswer(question, value);
     const isFirstAttempt = playState.firstAttempt;
-    const hintWasFree = !playState.hintUsed || hintLog.date !== today || hintLog.used <= 2;
-    const isScored = !playState.hintUsed || hintWasFree;
-    const nextStreak = correct && isScored ? streak + 1 : 0;
-    const points = correct && isScored ? calculatePoints(difficulty, nextStreak) : playState.hintUsed && !isScored ? -10 : 0;
-    const nextScore = score + points;
-    setScore(nextScore); setStreak(nextStreak); setBestStreak((current) => Math.max(current, nextStreak));
-    if (!correct) { setMistakes((value) => value + 1); }
-    updatePlayState({ submitted: true, correct, firstAttempt: isFirstAttempt, points });
-    const answer: SessionAnswer = { questionId: question.id, questionText: question.text, category: question.category, difficulty, answer: value, correctAnswer: question.answer, isCorrect: correct, firstAttempt: isFirstAttempt, points, hintUsed: playState.hintUsed };
-    setSessionAnswers((current) => isFirstAttempt ? [...current, answer] : [...current.slice(0, -1), answer]);
-  }
 
-  function retryAnswer(): void { if (playState && !playState.correct && playState.firstAttempt) updatePlayState({ submitted: false, firstAttempt: false, selected: '', selectedItems: [], matched: {} }); }
+    const outcome = evaluateAttemptOutcome({
+      isCorrect,
+      isFirstAttempt,
+      hintType: playState.hintType,
+      currentStreak: streak,
+      currentScore: score,
+      calculateEarnedPoints: (streakForMult) =>
+        calculatePoints(difficulty, streakForMult, config.scoring),
+      extraHintPenalty: config.scoring.extraHintPenalty,
+    });
 
-  function nextQuestion(): void {
-    if (!playState) return;
-    const nextIndex = playIndex + 1;
-    if (nextIndex >= playQuestions.length) { finishSession(); return; }
-    setPlayIndex(nextIndex); setPlayState(createPlayState(playQuestions[nextIndex]));
-  }
+    setScore(outcome.nextScore);
+    setStreak(outcome.nextStreak);
+    setBestStreak((current) => Math.max(current, outcome.nextStreak));
 
-  function finishSession(): void {
+    if (!isCorrect && isFirstAttempt) {
+      setMistakes((current) => current + 1);
+    }
+
+    updatePlayState({
+      selected: directValue !== undefined ? directValue : playState.selected,
+      submitted: true,
+      correct: isCorrect,
+      pointsDelta: outcome.pointsDelta,
+    });
+
+    const recordAnswer: SessionAnswer = {
+      questionId: question.id,
+      questionText: question.text,
+      category: question.category,
+      difficulty,
+      answer: value,
+      correctAnswer: formatReadableAnswer(question),
+      isCorrect,
+      firstAttempt: isFirstAttempt,
+      points: outcome.pointsDelta,
+      hintUsed: playState.hintUsed,
+      hintType: playState.hintType,
+    };
+
+    setSessionAnswers((current) =>
+      isFirstAttempt ? [...current, recordAnswer] : [...current.slice(0, -1), recordAnswer]
+    );
+  };
+
+  const handleRetry = () => {
+    if (!playState || playState.correct || !playState.firstAttempt) return;
+    updatePlayState({
+      submitted: false,
+      firstAttempt: false,
+      selected: '',
+      selectedItems: [],
+      matched: {},
+      pointsDelta: 0,
+    });
+  };
+
+  const finishSession = () => {
     const total = sessionAnswers.length;
-    const firstCorrect = sessionAnswers.filter((answer) => answer.firstAttempt && answer.isCorrect).length;
-    const report: SessionReport = { id: `session-${Date.now()}`, completedAt: new Date().toISOString(), difficulty, score, correctFirstAttempts: firstCorrect, totalQuestions: total, bestStreak, hintsUsed, answers: sessionAnswers };
-    const nextHistory = [report, ...history].slice(0, 12);
-    setHistory(nextHistory);
-    const nextTotal = records.totalQuestions + total;
-    setRecords({ bestScore: Math.max(records.bestScore, score), longestStreak: Math.max(records.longestStreak, bestStreak), totalQuestions: nextTotal, firstAttemptAccuracy: nextTotal ? Math.round(((records.firstAttemptAccuracy / 100 * records.totalQuestions) + firstCorrect) / nextTotal * 100) : 0, totalHints: records.totalHints + hintsUsed });
-    setView('results');
+    const firstCorrect = sessionAnswers.filter((a) => a.firstAttempt && a.isCorrect).length;
+    const report: SessionReport = {
+      id: `session-${Date.now()}`,
+      sessionTitle: config.lesson.sessionTitle,
+      completedAt: new Date().toISOString(),
+      difficulty,
+      score,
+      correctFirstAttempts: firstCorrect,
+      totalQuestions: total,
+      bestStreak,
+      hintsUsed,
+      answers: sessionAnswers,
+    };
+
+    setLastReport(report);
+    setHistory((prev) => [report, ...prev].slice(0, 20));
+
+    const nextTotalQuestions = records.totalQuestions + total;
+    const nextTotalFirstCorrect = records.totalFirstAttemptCorrect + firstCorrect;
+    setRecords({
+      bestScore: Math.max(records.bestScore, score),
+      longestStreak: Math.max(records.longestStreak, bestStreak),
+      totalQuestions: nextTotalQuestions,
+      totalFirstAttemptCorrect: nextTotalFirstCorrect,
+      firstAttemptAccuracy: nextTotalQuestions
+        ? Math.round((nextTotalFirstCorrect / nextTotalQuestions) * 100)
+        : 0,
+      totalHints: records.totalHints + hintsUsed,
+    });
+
+    setStudentView('results');
+  };
+
+  const handleNext = () => {
+    if (!playState) return;
+    const nextIdx = playIndex + 1;
+    if (nextIdx >= playQuestions.length) {
+      finishSession();
+      return;
+    }
+    setPlayIndex(nextIdx);
+    setPlayState(createPlayState(playQuestions[nextIdx]));
+  };
+
+  if (studentView === 'play' && playState) {
+    return (
+      <StudentPlay
+        playState={playState}
+        playIndex={playIndex}
+        total={playQuestions.length}
+        score={score}
+        streak={streak}
+        mistakes={mistakes}
+        freeHintsRemaining={freeHintsRemaining}
+        difficulty={difficulty}
+        scoringConfig={config.scoring}
+        update={updatePlayState}
+        onHint={handleUseHint}
+        onSubmit={handleSubmit}
+        onRetry={handleRetry}
+        onNext={handleNext}
+        onExit={() => setStudentView('setup')}
+      />
+    );
   }
 
-  function moveCategory(index: number, direction: -1 | 1): void {
-    const target = index + direction; if (target < 0 || target >= orderedCategories.length) return;
-    const next = [...orderedCategories]; [next[index], next[target]] = [next[target], next[index]]; setOrderedCategories(next);
+  if (studentView === 'results' && lastReport) {
+    return (
+      <StudentResults
+        report={lastReport}
+        onPlayAgain={() => setStudentView('setup')}
+      />
+    );
   }
 
-  function saveQuestion(): void {
-    const clean = { ...questionForm, id: questionForm.id || `q-${Date.now()}`, options: questionForm.options?.filter(Boolean), alternatives: questionForm.alternatives?.filter(Boolean), pairs: questionForm.pairs?.filter((pair) => pair.left && pair.right) };
-    setQuestions((current) => questionForm.id ? current.map((question) => question.id === clean.id ? clean : question) : [...current, clean]);
-    setTeacherMode('list'); setQuestionForm(emptyQuestion);
-  }
-
-  function editQuestion(question: Question): void { setQuestionForm({ ...question, options: question.options ? [...question.options] : ['', '', '', ''], alternatives: question.alternatives ? [...question.alternatives] : [], pairs: question.pairs ? question.pairs.map((pair) => ({ ...pair })) : [] }); setTeacherMode('form'); }
-  function duplicateQuestion(question: Question): void { setQuestionForm({ ...question, id: '', text: `${question.text} (bản sao)` }); setTeacherMode('form'); }
-  function deleteQuestion(id: string): void { setQuestions((current) => current.filter((question) => question.id !== id)); }
-
-  function exportQuestions(): void {
-    const blob = new Blob([JSON.stringify(questions, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = 'math-quest-question-bank.json'; link.click(); URL.revokeObjectURL(url);
-  }
-
-  function importQuestions(event: React.ChangeEvent<HTMLInputElement>): void {
-    const file = event.target.files?.[0]; if (!file) return;
-    const reader = new FileReader(); reader.onload = () => { try { const parsed = JSON.parse(String(reader.result)) as Question[]; if (Array.isArray(parsed)) setQuestions(parsed); } catch { /* ignore invalid file */ } }; reader.readAsText(file); event.target.value = '';
-  }
-
-  const filteredQuestions = questions.filter((question) => `${question.text} ${categoryLabels[question.category]}`.toLocaleLowerCase().includes(teacherSearch.toLocaleLowerCase()));
-
-  return <div className="app-shell">
-    <header className="relative z-10 border-b border-[#e8e0fb] bg-white/80 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-[1420px] items-center justify-between gap-4 px-6 py-4 md:px-9">
-        <button onClick={openStudent} className="flex items-center gap-3 text-left"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#6651c9] text-white shadow-lg shadow-[#6651c9]/25"><GraduationCap size={24}/></span><span><span className="block text-[15px] font-extrabold tracking-tight text-[#33265e]">MATH QUEST</span><span className="block text-[10px] font-semibold uppercase tracking-[.2em] text-[#978caf]">The streak challenge</span></span></button>
-        <nav className="flex items-center gap-1 rounded-2xl bg-[#f3efff] p-1"><button onClick={openStudent} className={`rounded-xl px-4 py-2 text-sm font-bold transition ${view !== 'teacher' ? 'bg-white text-[#5942b5] shadow-sm' : 'text-[#8c82aa]'}`}><Target size={15} className="mr-2 inline"/>Luyện tập</button><button onClick={openTeacher} className={`rounded-xl px-4 py-2 text-sm font-bold transition ${view === 'teacher' ? 'bg-white text-[#5942b5] shadow-sm' : 'text-[#8c82aa]'}`}><Settings size={15} className="mr-2 inline"/>Giáo viên</button></nav>
-        <div className="hidden items-center gap-2 text-right sm:flex"><span className="text-xs font-semibold text-[#968cab]">Hôm nay</span><span className="rounded-full bg-[#fff3ce] px-3 py-1 text-xs font-extrabold text-[#aa7619]"><Flame size={13} className="mr-1 inline"/>Sẵn sàng bứt phá</span></div>
-      </div>
-    </header>
-    {view === 'teacher' ? <TeacherView mode={teacherMode} setMode={setTeacherMode} questions={filteredQuestions} totalQuestions={questions.length} search={teacherSearch} setSearch={setTeacherSearch} form={questionForm} setForm={setQuestionForm} onSave={saveQuestion} onEdit={editQuestion} onDuplicate={duplicateQuestion} onDelete={deleteQuestion} onExport={exportQuestions} onImport={() => fileInputRef.current?.click()} /> : view === 'setup' ? <SetupView difficulty={difficulty} setDifficulty={setDifficulty} orderedCategories={orderedCategories} moveCategory={moveCategory} questionsPerCategory={questionsPerCategory} setQuestionsPerCategory={setQuestionsPerCategory} questions={questions} records={records} history={history} onStart={startSession} /> : view === 'play' && playState ? <PlayView playState={playState} playIndex={playIndex} total={playQuestions.length} score={score} streak={streak} mistakes={mistakes} hintsUsed={hintsUsed} freeHintsRemaining={freeHintsRemaining} progress={currentProgress} difficulty={difficulty} update={updatePlayState} onHint={useHint} onSubmit={submitAnswer} onRetry={retryAnswer} onNext={nextQuestion} /> : <ResultsView report={{ id: '', completedAt: new Date().toISOString(), difficulty, score, correctFirstAttempts: sessionAnswers.filter((answer) => answer.firstAttempt && answer.isCorrect).length, totalQuestions: sessionAnswers.length, bestStreak, hintsUsed, answers: sessionAnswers }} showHistory={showHistory} setShowHistory={setShowHistory} history={history} onAgain={() => setView('setup')} onHome={() => setView('setup')} />}
-    <input ref={fileInputRef} type="file" accept="application/json" className="hidden" onChange={importQuestions}/>
-  </div>;
+  return (
+    <StudentSetup
+      config={config}
+      difficulty={difficulty}
+      setDifficulty={setDifficulty}
+      orderedCategories={orderedCategories}
+      moveCategory={moveCategory}
+      questionsPerCategory={questionsPerCategory}
+      setQuestionsPerCategory={setQuestionsPerCategory}
+      questions={questions}
+      records={records}
+      history={history}
+      freeHintsRemaining={freeHintsRemaining}
+      onStart={startSession}
+    />
+  );
 }
-
-function SetupView({ difficulty, setDifficulty, orderedCategories, moveCategory, questionsPerCategory, setQuestionsPerCategory, questions, records, history, onStart }: { difficulty: Difficulty; setDifficulty: (value: Difficulty) => void; orderedCategories: Category[]; moveCategory: (index: number, direction: -1 | 1) => void; questionsPerCategory: number; setQuestionsPerCategory: (value: number) => void; questions: Question[]; records: Records; history: SessionReport[]; onStart: () => void; }) {
-  const availableCount = orderedCategories.reduce((sum, category) => sum + Math.min(questionsPerCategory, questions.filter((question) => question.category === category && question.difficulty === difficulty).length), 0);
-  return <main className="content-wrap fade-in"><div className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end"><div><span className="badge bg-[#eae4ff] text-[#6752bf]"><Sparkles size={14}/>Khu vực luyện tập</span><h1 className="mt-3 max-w-xl text-3xl font-extrabold tracking-tight text-[#312452] md:text-5xl">Mỗi câu đúng, một bước tiến gần hơn.</h1><p className="mt-3 max-w-2xl text-sm leading-7 text-[#817895] md:text-base">Chọn thử thách của bạn, giữ nhịp streak và xem kỷ lục cá nhân thay đổi sau mỗi buổi học.</p></div><div className="float-slow hidden h-24 w-24 items-center justify-center rounded-[28px] bg-[#fff3cf] text-[#d89a2e] shadow-xl shadow-[#e6bb62]/20 md:flex"><Trophy size={48} strokeWidth={1.5}/></div></div>
-    <div className="grid gap-6 xl:grid-cols-[1.45fr_.8fr]">
-      <section className="panel p-5 md:p-8"><div className="mb-7 flex items-center justify-between"><div><h2 className="text-xl font-extrabold text-[#35285e]">Thiết lập thử thách</h2><p className="mt-1 text-sm text-[#968cab]">Sắp xếp buổi học theo cách của bạn.</p></div><div className="hidden rounded-2xl bg-[#f5f1ff] p-3 text-[#6651c9] sm:block"><ListChecks size={22}/></div></div>
-        <div className="mb-8"><label className="mb-3 block text-sm font-extrabold text-[#4d416d]">1. Chọn độ khó</label><div className="grid grid-cols-3 gap-3">{(['easy', 'medium', 'hard'] as Difficulty[]).map((level) => <button key={level} onClick={() => setDifficulty(level)} className={`rounded-2xl border-2 p-4 text-left transition ${difficulty === level ? 'border-[#6651c9] bg-[#f2eeff] shadow-md shadow-[#6651c9]/10' : 'border-[#eee9f7] bg-white hover:border-[#cfc3f2]'}`}><span className="mb-3 flex items-center justify-between"><span className={`h-3 w-3 rounded-full ${level === 'easy' ? 'bg-[#61b982]' : level === 'medium' ? 'bg-[#e4a33d]' : 'bg-[#df7180]'}`}></span>{difficulty === level && <Check size={17} className="text-[#6651c9]"/>}</span><span className="block text-sm font-extrabold text-[#3c2f62]">{difficultyLabels[level]}</span><span className="mt-1 block text-xs font-semibold text-[#9a90ad]">×{difficultyMultipliers[level]} điểm</span></button>)}</div></div>
-        <div className="mb-8"><div className="mb-3 flex items-center justify-between"><label className="block text-sm font-extrabold text-[#4d416d]">2. Thứ tự chủ đề</label><span className="text-xs font-semibold text-[#a098b1]">Dùng mũi tên để sắp xếp</span></div><div className="space-y-2">{orderedCategories.map((category, index) => <div key={category} className="flex items-center gap-3 rounded-2xl border border-[#eee9f7] bg-[#fcfbff] p-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eee9ff] text-xs font-extrabold text-[#6651c9]">0{index + 1}</span><div className="min-w-0 flex-1"><p className="text-sm font-extrabold text-[#483968]">{categoryLabels[category]}</p><p className="truncate text-xs text-[#a098b1]">{categoryDescriptions[category]}</p></div><span className="hidden text-xs font-semibold text-[#a098b1] sm:block">{questions.filter((question) => question.category === category).length} câu</span><button onClick={() => moveCategory(index, -1)} disabled={index === 0} className="btn-plain h-8 w-8 rounded-lg disabled:opacity-25"><ArrowUp size={16}/></button><button onClick={() => moveCategory(index, 1)} disabled={index === orderedCategories.length - 1} className="btn-plain h-8 w-8 rounded-lg disabled:opacity-25"><ArrowDown size={16}/></button></div>)}</div></div>
-        <div className="flex flex-col gap-4 border-t border-[#eee9f7] pt-6 sm:flex-row sm:items-end sm:justify-between"><div><label className="block text-sm font-extrabold text-[#4d416d]">3. Số câu mỗi chủ đề</label><p className="mt-1 text-xs text-[#9a90ad]">Tối đa 5 câu cho mỗi chủ đề.</p></div><select className="field w-full sm:w-40" value={questionsPerCategory} onChange={(event) => setQuestionsPerCategory(Number(event.target.value))}>{[1,2,3,4,5].map((value) => <option key={value} value={value}>{value} câu</option>)}</select></div>
-        <button onClick={onStart} disabled={availableCount === 0} className="btn-primary mt-7 w-full rounded-2xl px-5 py-4 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-40"><Zap size={18} fill="currentColor"/>Bắt đầu thử thách <ArrowRight size={18}/></button>
-      </section>
-      <aside className="space-y-6"><RecordsCard records={records}/><div className="panel p-6"><div className="mb-4 flex items-center justify-between"><div><h3 className="font-extrabold text-[#3c2f62]">Luật chơi nhanh</h3><p className="mt-1 text-xs text-[#9b91ad]">Giữ streak để nhận nhiều điểm hơn.</p></div><CircleHelp size={21} className="text-[#907cdb]"/></div><div className="space-y-3 text-sm text-[#736a86]"><Rule icon={<Gauge size={16}/>} text="Câu khó có điểm cơ bản cao hơn."/><Rule icon={<Flame size={16}/>} text="Streak càng dài, hệ số càng lớn."/><Rule icon={<Lightbulb size={16}/>} text="Bạn có 2 gợi ý miễn phí mỗi ngày."/></div></div>{history.length > 0 && <div className="panel p-6"><div className="mb-4 flex items-center gap-2"><History size={18} className="text-[#6651c9]"/><h3 className="font-extrabold text-[#3c2f62]">Buổi gần đây</h3></div>{history.slice(0, 3).map((item) => <div key={item.id} className="flex items-center justify-between border-b border-[#f0ecf8] py-3 last:border-0"><div><p className="text-sm font-bold text-[#54486f]">{difficultyLabels[item.difficulty]} challenge</p><p className="text-xs text-[#aaa1b7]">{new Date(item.completedAt).toLocaleDateString('vi-VN')}</p></div><span className="font-extrabold text-[#6651c9]">{item.score} đ</span></div>)}</div>}</aside>
-    </div></main>;
-}
-
-function RecordsCard({ records }: { records: Records }) { return <div className="panel overflow-hidden"><div className="bg-[#6651c9] p-6 text-white"><div className="flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-[#d8ceff]">Kỷ lục cá nhân</p><h3 className="mt-2 text-2xl font-extrabold">Tiếp tục tỏa sáng</h3></div><Award size={29} className="text-[#ffe293]"/></div></div><div className="grid grid-cols-2 gap-px bg-[#eee9f8]"><RecordCell label="Điểm cao nhất" value={`${records.bestScore}`} icon={<Trophy size={16}/>}/><RecordCell label="Streak dài nhất" value={`${records.longestStreak}`} icon={<Flame size={16}/>}/><RecordCell label="Câu đã làm" value={`${records.totalQuestions}`} icon={<BookOpen size={16}/>}/><RecordCell label="Đúng lần đầu" value={`${records.firstAttemptAccuracy}%`} icon={<Target size={16}/>}/></div></div>; }
-function RecordCell({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) { return <div className="bg-white p-4"><div className="mb-2 flex items-center gap-2 text-[#9a8cd0]">{icon}<span className="text-[10px] font-bold uppercase tracking-wide text-[#a69db5]">{label}</span></div><p className="text-xl font-extrabold text-[#3e315f]">{value}</p></div>; }
-function Rule({ icon, text }: { icon: React.ReactNode; text: string }) { return <div className="flex items-start gap-3"><span className="mt-0.5 text-[#806bd0]">{icon}</span><span>{text}</span></div>; }
-
-function PlayView({ playState, playIndex, total, score, streak, mistakes, hintsUsed, freeHintsRemaining, progress, difficulty, update, onHint, onSubmit, onRetry, onNext }: { playState: PlayQuestionState; playIndex: number; total: number; score: number; streak: number; mistakes: number; hintsUsed: number; freeHintsRemaining: number; progress: number; difficulty: Difficulty; update: (patch: Partial<PlayQuestionState>) => void; onHint: () => void; onSubmit: () => void; onRetry: () => void; onNext: () => void; }) {
-  const question = playState.question;
-  const isChoice = question.category === 'multiple-choice' || question.category === 'true-false';
-  const sortedOptions = question.category === 'sorting' ? [...(question.options || [])] : question.options || [];
-  return <main className="content-wrap fade-in"><div className="mb-5 flex items-center justify-between"><button className="btn-plain rounded-xl px-3 py-2 text-sm font-bold" onClick={() => window.location.reload()}><ArrowLeft size={16}/>Thoát buổi học</button><span className="badge bg-[#fff3ce] text-[#aa7619]"><Flame size={14} fill="currentColor"/>Streak hiện tại: {streak}</span></div><div className="mb-6 flex items-center gap-4"><div className="h-3 flex-1 overflow-hidden rounded-full bg-[#e9e3f7]"><div className="h-full rounded-full bg-gradient-to-r from-[#8974dc] to-[#6651c9] transition-all duration-500" style={{ width: `${progress}%` }}/></div><span className="whitespace-nowrap text-sm font-extrabold text-[#766b8d]">{playIndex + 1} <span className="font-medium text-[#aaa2b5]">/ {total}</span></span></div><div className="grid gap-6 xl:grid-cols-[1fr_270px]"><section className="panel overflow-hidden"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eee9f7] px-5 py-4 md:px-8"><div className="flex flex-wrap items-center gap-2"><span className="badge bg-[#eeeaff] text-[#6651c9]">{categoryLabels[question.category]}</span><span className="badge bg-[#f4f1f8] text-[#91879e]">{difficultyLabels[difficulty]} · ×{difficultyMultipliers[difficulty]}</span></div><div className="flex items-center gap-4 text-xs font-bold text-[#9a90ad]"><span><Target size={15} className="mr-1 inline text-[#806bd0]"/>{score} điểm</span><span><ShieldCheck size={15} className="mr-1 inline text-[#73b587]"/>{mistakes} lỗi</span></div></div><div className="px-5 py-9 md:px-12 md:py-14"><p className="mb-3 text-center text-xs font-extrabold uppercase tracking-[.18em] text-[#a49bb5]">Câu hỏi {playIndex + 1}</p><h1 className="mx-auto max-w-3xl text-center text-2xl font-extrabold leading-relaxed text-[#302650] md:text-4xl">{question.text}</h1><div className="mx-auto mt-10 max-w-2xl">{question.category === 'multiple-choice' && <div className="grid gap-3 sm:grid-cols-2">{(question.options || []).map((option, index) => <Choice key={option} option={option} index={index} selected={playState.selected === option} submitted={playState.submitted} correct={answersMatch(option, question.answer, question.alternatives)} onClick={() => !playState.submitted && update({ selected: option })}/>)}</div>}{question.category === 'true-false' && <div className="grid grid-cols-2 gap-4">{(question.options || ['Đúng', 'Sai']).map((option, index) => <Choice key={option} option={option} index={index} selected={playState.selected === option} submitted={playState.submitted} correct={answersMatch(option, question.answer, question.alternatives)} onClick={() => !playState.submitted && update({ selected: option })}/>)}</div>}{question.category === 'missing' && <div><label className="mb-2 block text-center text-xs font-bold text-[#a097b0]">Câu trả lời của bạn</label><input autoFocus className="field mx-auto block max-w-md text-center text-2xl font-extrabold" disabled={playState.submitted} value={playState.selected} onChange={(event) => update({ selected: event.target.value })} onKeyDown={(event) => event.key === 'Enter' && onSubmit()} placeholder="Nhập đáp án..."/></div>}{question.category === 'sorting' && <SortingAnswer options={sortedOptions} selectedItems={playState.selectedItems} submitted={playState.submitted} onChange={(items) => update({ selectedItems: items })}/>} {question.category === 'matching' && <MatchingAnswer pairs={question.pairs || []} matched={playState.matched} submitted={playState.submitted} onChange={(matched) => update({ matched })}/>}</div>{playState.submitted && <Feedback correct={playState.correct} points={playState.points} hintUsed={playState.hintUsed} firstAttempt={playState.firstAttempt} streak={streak}/>}</div><div className="flex flex-col-reverse items-stretch justify-between gap-3 border-t border-[#eee9f7] bg-[#fcfbff] px-5 py-4 sm:flex-row sm:items-center md:px-8"><button onClick={onHint} disabled={playState.submitted || playState.hintUsed} className="btn-plain justify-start rounded-xl px-3 py-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-40"><Lightbulb size={17} className="text-[#e0a633]"/>Gợi ý <span className="rounded-full bg-[#fff0c8] px-2 py-0.5 text-[11px] text-[#ad7817]">{freeHintsRemaining} miễn phí</span></button><div className="flex gap-3">{!playState.submitted && !isChoice && <button onClick={onSubmit} disabled={!getCanSubmit(playState)} className="btn-primary rounded-xl px-5 py-3 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-40">Kiểm tra <Check size={17}/></button>}{!playState.submitted && isChoice && <button onClick={onSubmit} disabled={!playState.selected} className="btn-primary rounded-xl px-5 py-3 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-40">Chốt đáp án <Check size={17}/></button>}{playState.submitted && !playState.correct && playState.firstAttempt && <button onClick={onRetry} className="btn-secondary rounded-xl px-5 py-3 text-sm font-extrabold">Thử lại <RotateCcw size={16}/></button>}{playState.submitted && <button onClick={onNext} className="btn-primary rounded-xl px-5 py-3 text-sm font-extrabold">{playIndex === total - 1 ? 'Xem kết quả' : 'Câu tiếp theo'} <ArrowRight size={17}/></button>}</div></div></section><aside className="space-y-4"><div className="panel p-5"><p className="text-xs font-bold uppercase tracking-[.15em] text-[#a098ae]">Bảng điểm</p><p className="mt-2 text-4xl font-extrabold text-[#6651c9]">{score}<span className="ml-1 text-base text-[#a59bb1]">đ</span></p><div className="mt-5 grid grid-cols-2 gap-3"><MiniStat label="Streak" value={streak.toString()} icon={<Flame size={15}/>}/><MiniStat label="Sai" value={mistakes.toString()} icon={<X size={15}/>}/></div></div><div className="panel-soft p-5"><div className="flex items-start gap-3"><span className="rounded-xl bg-[#fff1c8] p-2 text-[#d49b2d]"><Lightbulb size={18}/></span><div><p className="font-extrabold text-[#51446b]">Gợi ý chiến thuật</p><p className="mt-1 text-xs leading-5 text-[#9990a8]">Gợi ý không tiết lộ đáp án. Hãy dùng khi bạn thật sự cần nhé.</p></div></div><div className="mt-4 flex items-center justify-between border-t border-[#ece6f4] pt-3 text-xs font-bold text-[#9b91a9]"><span>Đã dùng trong buổi</span><span className="text-[#6651c9]">{hintsUsed}</span></div></div></aside></div></main>;
-}
-function getCanSubmit(state: PlayQuestionState): boolean { if (state.question.category === 'matching') return Object.keys(state.matched).length === (state.question.pairs || []).length; if (state.question.category === 'sorting') return state.selectedItems.length === (state.question.options || []).length; return Boolean(state.selected.trim()); }
-function Choice({ option, index, selected, submitted, correct, onClick }: { option: string; index: number; selected: boolean; submitted: boolean; correct: boolean; onClick: () => void }) { const letters = ['A','B','C','D']; return <button onClick={onClick} className={`answer-card flex items-center gap-4 rounded-2xl p-4 text-left ${selected ? 'selected' : ''} ${submitted && selected && correct ? 'correct' : ''} ${submitted && selected && !correct ? 'wrong' : ''}`}><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f1edfb] text-xs font-extrabold text-[#7c6cc0]">{letters[index]}</span><span className="flex-1 text-sm font-extrabold text-[#4a3d67]">{option}</span>{submitted && selected && correct && <Check size={18} className="text-[#4da673"/>}</button>; }
-function SortingAnswer({ options, selectedItems, submitted, onChange }: { options: string[]; selectedItems: string[]; submitted: boolean; onChange: (items: string[]) => void }) { return <div><p className="mb-3 text-center text-xs font-bold text-[#a097b0]">Chạm vào các thẻ theo thứ tự mong muốn</p><div className="mb-5 flex min-h-16 flex-wrap justify-center gap-2 rounded-2xl border-2 border-dashed border-[#ddd5f2] bg-[#fcfbff] p-3">{selectedItems.map((item, index) => <button key={`${item}-${index}`} disabled={submitted} onClick={() => onChange(selectedItems.filter((_, itemIndex) => itemIndex !== index))} className="rounded-xl bg-[#6651c9] px-4 py-3 text-sm font-extrabold text-white">{index + 1}. {item}</button>)}</div><div className="flex flex-wrap justify-center gap-2">{options.filter((option) => !selectedItems.includes(option)).map((option) => <button key={option} disabled={submitted} onClick={() => onChange([...selectedItems, option])} className="answer-card rounded-xl px-4 py-3 text-sm font-extrabold text-[#4a3d67]">{option}</button>)}</div></div>; }
-function MatchingAnswer({ pairs, matched, submitted, onChange }: { pairs: { left: string; right: string }[]; matched: Record<string, string>; submitted: boolean; onChange: (matched: Record<string, string>) => void }) { const [active, setActive] = useState<string | null>(null); const rights = [...pairs].sort((a, b) => a.right.localeCompare(b.right)); return <div className="grid gap-6 sm:grid-cols-2"><div className="space-y-2">{pairs.map((pair) => <button key={pair.left} disabled={submitted} onClick={() => setActive(pair.left)} className={`answer-card flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-extrabold ${active === pair.left ? 'selected' : ''}`}><span>{pair.left}</span><ChevronRight size={16} className="text-[#a598c5]"/></button>)}</div><div className="space-y-2">{rights.map((pair) => { const selectedLeft = Object.keys(matched).find((key) => matched[key] === pair.right); return <button key={pair.right} disabled={submitted || !active} onClick={() => { if (active) { const next = { ...matched }; Object.keys(next).forEach((key) => { if (next[key] === pair.right || key === active) delete next[key]; }); next[active] = pair.right; onChange(next); setActive(null); } }} className={`answer-card flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-extrabold ${selectedLeft ? 'selected' : ''}`}><span>{pair.right}</span>{selectedLeft && <Check size={16} className="text-[#6651c9]"/>}</button>; })}</div></div>; }
-function Feedback({ correct, points, hintUsed, firstAttempt, streak }: { correct: boolean; points: number; hintUsed: boolean; firstAttempt: boolean; streak: number }) { return <div className={`pop-in mt-8 flex items-center gap-4 rounded-2xl p-4 ${correct ? 'bg-[#ebfbf1]' : 'bg-[#fff0f2]'}`}><span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${correct ? 'bg-[#c9f1d8] text-[#3c9b61]' : 'bg-[#ffd5dc] text-[#d45b6d]'}`}>{correct ? <Check size={23}/> : <X size={23}/>}</span><div className="flex-1"><p className={`font-extrabold ${correct ? 'text-[#398457]' : 'text-[#c05265]'}`}>{correct ? 'Chính xác! Tuyệt vời.' : 'Chưa đúng rồi.'}</p><p className={`mt-1 text-xs ${correct ? 'text-[#619575]' : 'text-[#b47782]'}`}>{correct ? `${firstAttempt ? 'Lần đầu tiên và ' : ''}bạn nhận được ${points} điểm${streak > 1 ? ` · streak ×${getStreakMultiplier(streak)}` : ''}.` : 'Bạn có thể thử lại một lần trước khi sang câu mới.'}{hintUsed && ' (Có sử dụng gợi ý)'}</p></div>{correct && <Sparkles size={23} className="text-[#e6b33c]"/>}</div>; }
-function MiniStat({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) { return <div className="rounded-xl bg-[#f9f7fd] p-3"><div className="flex items-center gap-1 text-[#9b90b1]">{icon}<span className="text-[10px] font-bold uppercase">{label}</span></div><p className="mt-1 text-lg font-extrabold text-[#4a3b6b]">{value}</p></div>; }
-
-function ResultsView({ report, showHistory, setShowHistory, history, onAgain, onHome }: { report: SessionReport; showHistory: boolean; setShowHistory: (value: boolean) => void; history: SessionReport[]; onAgain: () => void; onHome: () => void }) { const categoryStats = categoryOrder.map((category) => { const items = report.answers.filter((answer) => answer.category === category); return { category, points: items.reduce((sum, answer) => sum + answer.points, 0), correct: items.filter((answer) => answer.isCorrect).length, total: items.length }; }).filter((item) => item.total > 0); const accuracy = report.totalQuestions ? Math.round(report.correctFirstAttempts / report.totalQuestions * 100) : 0; return <main className="content-wrap fade-in"><div className="mx-auto max-w-5xl"><div className="panel pop-in overflow-hidden"><div className="relative bg-gradient-to-br from-[#6b55cf] via-[#6049bd] to-[#43358e] px-6 py-10 text-center text-white md:px-12 md:py-14"><div className="absolute left-10 top-8 h-3 w-3 rounded-full bg-[#ffe291]"/><div className="absolute right-16 top-16 h-2 w-2 rounded-full bg-[#d9ceff]"/><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-3xl bg-white/15 text-[#ffe28f]"><Trophy size={36}/></div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#dcd5ff]">Thử thách hoàn tất</p><h1 className="mt-3 text-3xl font-extrabold md:text-5xl">Bạn đã làm rất tốt!</h1><p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-[#e4ddff]">Mỗi lần luyện tập là một lần bạn tiến bộ. Cùng xem thành tích hôm nay nhé.</p><div className="mx-auto mt-8 flex max-w-xs items-end justify-center gap-2"><span className="text-6xl font-extrabold tracking-tight">{report.score}</span><span className="mb-2 text-lg font-bold text-[#dcd5ff]">điểm</span></div></div><div className="grid grid-cols-2 gap-px bg-[#ece7f6] md:grid-cols-4"><ResultStat label="Đúng lần đầu" value={`${accuracy}%`} icon={<Target size={17}/>}/><ResultStat label="Streak tốt nhất" value={`${report.bestStreak}`} icon={<Flame size={17}/>}/><ResultStat label="Gợi ý đã dùng" value={`${report.hintsUsed}`} icon={<Lightbulb size={17}/>}/><ResultStat label="Tổng số câu" value={`${report.totalQuestions}`} icon={<BookOpen size={17}/>}/></div><div className="p-6 md:p-9"><div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-extrabold text-[#3b2f5d]">Chi tiết theo chủ đề</h2><p className="mt-1 text-sm text-[#9c92aa]">Bạn đã tích lũy điểm như thế nào.</p></div><BarChart3 size={23} className="text-[#8b78d6]"/></div><div className="grid gap-3 md:grid-cols-2">{categoryStats.map((item) => <div key={item.category} className="rounded-2xl border border-[#eee9f7] p-4"><div className="flex items-center justify-between"><span className="text-sm font-extrabold text-[#51446b]">{categoryLabels[item.category]}</span><span className="text-sm font-extrabold text-[#6651c9]">{item.points} đ</span></div><div className="mt-3 flex items-center gap-3"><div className="h-2 flex-1 overflow-hidden rounded-full bg-[#eeeaf6]"><div className="h-full rounded-full bg-[#75b989]" style={{ width: `${item.total ? item.correct / item.total * 100 : 0}%` }}/></div><span className="text-xs font-bold text-[#958ba5]">{item.correct}/{item.total} đúng</span></div></div>)}</div><div className="mt-7 flex flex-col gap-3 sm:flex-row"><button onClick={onAgain} className="btn-primary flex-1 rounded-2xl px-5 py-3.5 text-sm font-extrabold"><RotateCcw size={17}/>Luyện thêm một vòng</button><button onClick={() => setShowHistory(!showHistory)} className="btn-secondary flex-1 rounded-2xl px-5 py-3.5 text-sm font-extrabold"><History size={17}/>{showHistory ? 'Ẩn lịch sử câu hỏi' : 'Xem lịch sử câu hỏi'}</button><button onClick={onHome} className="btn-plain rounded-2xl px-5 py-3.5 text-sm font-extrabold">Về trang chính</button></div>{showHistory && <div className="mt-6 rounded-2xl bg-[#faf9fe] p-4 md:p-5">{report.answers.map((answer, index) => <div key={`${answer.questionId}-${index}`} className="flex gap-3 border-b border-[#eeeaf6] py-4 last:border-0"><span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${answer.isCorrect ? 'bg-[#d9f4e1] text-[#429765]' : 'bg-[#ffe0e5] text-[#ce6170]'}`}>{index + 1}</span><div className="min-w-0 flex-1"><p className="text-sm font-bold text-[#51446b]">{answer.questionText}</p><p className="mt-1 text-xs text-[#a097ad]">Đáp án của bạn: <span className="font-semibold text-[#756a86]">{answer.answer || 'Chưa chọn'}</span></p><p className="mt-1 text-xs text-[#a097ad]">Đáp án đúng: <span className="font-semibold text-[#429765]">{answer.correctAnswer}</span></p></div><span className={`whitespace-nowrap text-xs font-extrabold ${answer.points > 0 ? 'text-[#6b55c8]' : 'text-[#a39aae]'}`}>{answer.points > 0 ? `+${answer.points}` : answer.points}</span></div>)}</div>}{history.length > 1 && <div className="mt-8 border-t border-[#eee9f7] pt-6"><p className="mb-3 text-xs font-bold uppercase tracking-[.15em] text-[#a49bb2]">Các buổi trước</p><div className="flex flex-wrap gap-2">{history.slice(1, 5).map((item) => <span key={item.id} className="rounded-xl bg-[#f3effc] px-3 py-2 text-xs font-bold text-[#766a92]">{new Date(item.completedAt).toLocaleDateString('vi-VN')} · {item.score} điểm</span>)}</div></div>}</div></div></div></main>; }
-function ResultStat({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) { return <div className="bg-white p-5 text-center"><div className="mb-2 flex items-center justify-center gap-2 text-[#907dd2]">{icon}<span className="text-[10px] font-extrabold uppercase tracking-wide text-[#9f96ad]">{label}</span></div><p className="text-2xl font-extrabold text-[#403363]">{value}</p></div>; }
-
-function TeacherView({ mode, setMode, questions, totalQuestions, search, setSearch, form, setForm, onSave, onEdit, onDuplicate, onDelete, onExport, onImport }: { mode: TeacherMode; setMode: (mode: TeacherMode) => void; questions: Question[]; totalQuestions: number; search: string; setSearch: (value: string) => void; form: Question; setForm: (question: Question) => void; onSave: () => void; onEdit: (question: Question) => void; onDuplicate: (question: Question) => void; onDelete: (id: string) => void; onExport: () => void; onImport: () => void }) { return <main className="content-wrap fade-in"><div className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end"><div><span className="badge bg-[#eae4ff] text-[#6752bf]"><Settings size={14}/>Không gian giáo viên</span><h1 className="mt-3 text-3xl font-extrabold tracking-tight text-[#312452] md:text-5xl">Ngân hàng câu hỏi</h1><p className="mt-3 max-w-2xl text-sm leading-7 text-[#817895] md:text-base">Tạo câu hỏi thủ công, chuẩn bị chủ đề và sẵn sàng cho buổi học tiếp theo.</p></div><div className="flex gap-2"><button onClick={onImport} className="btn-secondary rounded-xl px-4 py-3 text-sm font-extrabold"><Upload size={16}/>Nhập JSON</button><button onClick={onExport} className="btn-plain rounded-xl px-4 py-3 text-sm font-extrabold"><Download size={16}/>Xuất bank</button></div></div>{mode === 'form' ? <QuestionForm form={form} setForm={setForm} onSave={onSave} onCancel={() => setMode('list')}/> : <div className="panel overflow-hidden"><div className="flex flex-col justify-between gap-4 border-b border-[#eee9f7] p-5 md:flex-row md:items-center md:p-7"><div><h2 className="text-xl font-extrabold text-[#3c2f62]">Tất cả câu hỏi <span className="ml-1 text-sm font-bold text-[#a29ab1]">{totalQuestions}</span></h2><p className="mt-1 text-sm text-[#968cab]">Dữ liệu được lưu tự động trên thiết bị này.</p></div><div className="flex gap-2"><div className="relative flex-1 md:w-64"><Pencil size={16} className="absolute left-3 top-3.5 text-[#a49ab8]"/><input className="field py-3 pl-9 text-sm" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm câu hỏi..."/></div><button onClick={() => setMode('form')} className="btn-primary rounded-xl px-4 py-3 text-sm font-extrabold"><Plus size={17}/>Tạo câu hỏi</button></div></div><div className="hidden grid-cols-[1fr_150px_130px_130px_110px] gap-4 bg-[#faf9fe] px-7 py-3 text-[10px] font-extrabold uppercase tracking-[.12em] text-[#a39aaf] md:grid"><span>Nội dung</span><span>Chủ đề</span><span>Độ khó</span><span>Đáp án</span><span/></div><div className="divide-y divide-[#f0ecf7]">{questions.map((question) => <QuestionRow key={question.id} question={question} onEdit={onEdit} onDuplicate={onDuplicate} onDelete={onDelete}/>)}{questions.length === 0 && <div className="p-12 text-center text-sm text-[#9b91a9]">Chưa có câu hỏi phù hợp.</div>}</div></div>}</main>; }
-function QuestionRow({ question, onEdit, onDuplicate, onDelete }: { question: Question; onEdit: (question: Question) => void; onDuplicate: (question: Question) => void; onDelete: (id: string) => void }) { return <div className="group grid gap-3 px-5 py-5 md:grid-cols-[1fr_150px_130px_130px_110px] md:items-center md:gap-4 md:px-7"><div className="flex min-w-0 items-start gap-3"><span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#f0ecff] text-[#7662c8]"><FileJson size={15}/></span><p className="text-sm font-bold leading-6 text-[#51446b]">{question.text}</p></div><span className="badge w-fit bg-[#f5f1fb] text-[#81758f]">{categoryLabels[question.category]}</span><span className={`badge w-fit ${question.difficulty === 'easy' ? 'bg-[#e8f8ed] text-[#509b6c]' : question.difficulty === 'medium' ? 'bg-[#fff4d5] text-[#ae7b20]' : 'bg-[#ffebee] text-[#c56572]'}`}>{difficultyLabels[question.difficulty]}</span><span className="text-xs font-bold text-[#8d839d]">{question.answer || '—'}</span><div className="flex gap-1"><button onClick={() => onEdit(question)} className="btn-plain h-9 w-9 rounded-xl"><Edit3 size={15}/></button><button onClick={() => onDuplicate(question)} className="btn-plain h-9 w-9 rounded-xl"><Copy size={15}/></button><button onClick={() => onDelete(question.id)} className="btn-plain h-9 w-9 rounded-xl text-[#c57c8b] hover:bg-[#fff0f2] hover:text-[#b45668]"><Trash2 size={15}/></button></div></div>; }
-
-function QuestionForm({ form, setForm, onSave, onCancel }: { form: Question; setForm: (question: Question) => void; onSave: () => void; onCancel: () => void }) { const update = (patch: Partial<Question>) => setForm({ ...form, ...patch }); const updateOption = (index: number, value: string) => update({ options: (form.options || []).map((option, optionIndex) => optionIndex === index ? value : option) }); const updatePair = (index: number, key: 'left' | 'right', value: string) => update({ pairs: (form.pairs || []).map((pair, pairIndex) => pairIndex === index ? { ...pair, [key]: value } : pair) }); return <div className="panel mx-auto max-w-4xl p-5 md:p-8"><div className="mb-7 flex items-center justify-between"><div><button onClick={onCancel} className="btn-plain mb-3 text-xs font-extrabold"><ArrowLeft size={15}/>Về danh sách</button><h2 className="text-2xl font-extrabold text-[#3c2f62]">{form.id ? 'Chỉnh sửa câu hỏi' : 'Tạo câu hỏi mới'}</h2><p className="mt-1 text-sm text-[#968cab]">Điền nội dung và đáp án để học sinh có thể luyện tập.</p></div><span className="hidden rounded-2xl bg-[#f0ecff] p-3 text-[#6651c9] md:block"><Pencil size={22}/></span></div><div className="space-y-5"><div><label className="mb-2 block text-sm font-extrabold text-[#50436c]">Nội dung câu hỏi</label><textarea className="field min-h-28 resize-y" value={form.text} onChange={(event) => update({ text: event.target.value })} placeholder="Ví dụ: Kết quả của 2 + 2 là bao nhiêu?"/></div><div className="grid gap-4 md:grid-cols-2"><div><label className="mb-2 block text-sm font-extrabold text-[#50436c]">Chủ đề</label><select className="field" value={form.category} onChange={(event) => update({ category: event.target.value as Category })}>{categoryOrder.map((category) => <option key={category} value={category}>{categoryLabels[category]}</option>)}</select></div><div><label className="mb-2 block text-sm font-extrabold text-[#50436c]">Độ khó</label><select className="field" value={form.difficulty} onChange={(event) => update({ difficulty: event.target.value as Difficulty })}>{(['easy','medium','hard'] as Difficulty[]).map((level) => <option key={level} value={level}>{difficultyLabels[level]}</option>)}</select></div></div><div><label className="mb-2 block text-sm font-extrabold text-[#50436c]">Đáp án đúng</label><input className="field" value={form.answer} onChange={(event) => update({ answer: event.target.value })} placeholder="Nhập đáp án đúng"/><p className="mt-2 text-xs text-[#9d94ac]">Số thập phân chấp nhận cả dấu phẩy và dấu chấm.</p></div>{(form.category === 'multiple-choice' || form.category === 'true-false' || form.category === 'sorting') && <div><label className="mb-2 block text-sm font-extrabold text-[#50436c]">Các lựa chọn</label><div className="grid gap-3 sm:grid-cols-2">{(form.options || []).map((option, index) => <input key={index} className="field" value={option} onChange={(event) => updateOption(index, event.target.value)} placeholder={`Lựa chọn ${index + 1}`}/>)}</div></div>}{form.category === 'matching' && <div><div className="mb-2 flex items-center justify-between"><label className="block text-sm font-extrabold text-[#50436c]">Các cặp tương ứng</label><button onClick={() => update({ pairs: [...(form.pairs || []), { left: '', right: '' }] })} className="btn-plain text-xs font-extrabold"><Plus size={15}/>Thêm cặp</button></div><div className="space-y-3">{(form.pairs || []).map((pair, index) => <div key={index} className="flex gap-2"><input className="field" value={pair.left} onChange={(event) => updatePair(index, 'left', event.target.value)} placeholder="Vế trái"/><input className="field" value={pair.right} onChange={(event) => updatePair(index, 'right', event.target.value)} placeholder="Vế phải"/><button onClick={() => update({ pairs: (form.pairs || []).filter((_, pairIndex) => pairIndex !== index) })} className="btn-plain h-12 w-12 shrink-0 rounded-xl text-[#c57c8b] hover:bg-[#fff0f2]"><Minus size={16}/></button></div>)}</div></div>}<div><label className="mb-2 block text-sm font-extrabold text-[#50436c]">Đáp án thay thế <span className="font-medium text-[#a49aae]">(không bắt buộc)</span></label><input className="field" value={(form.alternatives || []).join(', ')} onChange={(event) => update({ alternatives: event.target.value.split(',').map((value) => value.trim()).filter(Boolean) })} placeholder="Ví dụ: 6,25, 6.25"/></div></div><div className="mt-8 flex flex-col-reverse gap-3 border-t border-[#eee9f7] pt-6 sm:flex-row sm:justify-end"><button onClick={onCancel} className="btn-plain rounded-xl px-5 py-3 text-sm font-extrabold">Hủy</button><button onClick={onSave} disabled={!form.text.trim() || !form.answer.trim()} className="btn-primary rounded-xl px-5 py-3 text-sm font-extrabold disabled:opacity-40"><Save size={16}/>Lưu câu hỏi</button></div></div>; }
 
 export default App;
