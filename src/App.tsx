@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AppConfig,
   Category,
@@ -12,6 +12,7 @@ import type {
 import { CATEGORY_ORDER } from './data/defaultQuestions';
 import { calculatePoints, checkQuestionAnswer, formatReadableAnswer } from './logic/scoring';
 import { consumeHint, evaluateAttemptOutcome, getFreeHintsRemaining } from './logic/hints';
+import { isConvexConfigured } from './logic/convexApi';
 import {
   loadConfig,
   loadDailyHintLog,
@@ -24,6 +25,7 @@ import {
   saveQuestions,
   saveRecords,
 } from './logic/storage';
+import { ConvexBridge, type ConvexSyncHandlers } from './components/ConvexBridge';
 import { StudentSetup } from './components/StudentSetup';
 import { StudentPlay, type PlayQuestionState } from './components/StudentPlay';
 import { StudentResults } from './components/StudentResults';
@@ -77,6 +79,44 @@ function App() {
   const [hintsUsed, setHintsUsed] = useState(0);
   const [sessionAnswers, setSessionAnswers] = useState<SessionAnswer[]>([]);
   const [lastReport, setLastReport] = useState<SessionReport | null>(null);
+  const convexHandlersRef = useRef<ConvexSyncHandlers | null>(null);
+
+  const registerConvexHandlers = useCallback((handlers: ConvexSyncHandlers | null) => {
+    convexHandlersRef.current = handlers;
+  }, []);
+
+  const handleSetQuestions: React.Dispatch<React.SetStateAction<Question[]>> = useCallback(
+    (updater) => {
+      setQuestions((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        convexHandlersRef.current?.saveQuestions(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleSetConfig: React.Dispatch<React.SetStateAction<AppConfig>> = useCallback(
+    (updater) => {
+      setConfig((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        convexHandlersRef.current?.saveConfig(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const bridge = isConvexConfigured ? (
+    <ConvexBridge
+      onQuestions={setQuestions}
+      onConfig={setConfig}
+      onRecords={setRecords}
+      onHistory={setHistory}
+      onHintLog={setHintLog}
+      onRegisterHandlers={registerConvexHandlers}
+    />
+  ) : null;
 
   useEffect(() => {
     const onPopState = () => setPathname(window.location.pathname);
@@ -93,12 +133,15 @@ function App() {
   // Separate Teacher Workspace at /admin (no UI switch button)
   if (isAdminPath(pathname)) {
     return (
-      <TeacherAdmin
-        questions={questions}
-        setQuestions={setQuestions}
-        config={config}
-        setConfig={setConfig}
-      />
+      <>
+        {bridge}
+        <TeacherAdmin
+          questions={questions}
+          setQuestions={handleSetQuestions}
+          config={config}
+          setConfig={handleSetConfig}
+        />
+      </>
     );
   }
 
@@ -147,6 +190,7 @@ function App() {
     if (!playState || playState.submitted || playState.hintUsed) return;
     const { nextLog, hintType } = consumeHint(hintLog, config.scoring);
     setHintLog(nextLog);
+    convexHandlersRef.current?.saveDailyHintLog(nextLog);
     setHintsUsed((value) => value + 1);
     updatePlayState({ hintUsed: true, hintType });
   };
@@ -246,6 +290,7 @@ function App() {
 
     setLastReport(report);
     setHistory((prev) => [report, ...prev].slice(0, 20));
+    convexHandlersRef.current?.recordSession(report);
 
     const nextTotalQuestions = records.totalQuestions + total;
     const nextTotalFirstCorrect = records.totalFirstAttemptCorrect + firstCorrect;
@@ -276,50 +321,59 @@ function App() {
 
   if (studentView === 'play' && playState) {
     return (
-      <StudentPlay
-        playState={playState}
-        playIndex={playIndex}
-        total={playQuestions.length}
-        score={score}
-        streak={streak}
-        mistakes={mistakes}
-        freeHintsRemaining={freeHintsRemaining}
-        difficulty={difficulty}
-        scoringConfig={config.scoring}
-        update={updatePlayState}
-        onHint={handleUseHint}
-        onSubmit={handleSubmit}
-        onRetry={handleRetry}
-        onNext={handleNext}
-        onExit={() => setStudentView('setup')}
-      />
+      <>
+        {bridge}
+        <StudentPlay
+          playState={playState}
+          playIndex={playIndex}
+          total={playQuestions.length}
+          score={score}
+          streak={streak}
+          mistakes={mistakes}
+          freeHintsRemaining={freeHintsRemaining}
+          difficulty={difficulty}
+          scoringConfig={config.scoring}
+          update={updatePlayState}
+          onHint={handleUseHint}
+          onSubmit={handleSubmit}
+          onRetry={handleRetry}
+          onNext={handleNext}
+          onExit={() => setStudentView('setup')}
+        />
+      </>
     );
   }
 
   if (studentView === 'results' && lastReport) {
     return (
-      <StudentResults
-        report={lastReport}
-        onPlayAgain={() => setStudentView('setup')}
-      />
+      <>
+        {bridge}
+        <StudentResults
+          report={lastReport}
+          onPlayAgain={() => setStudentView('setup')}
+        />
+      </>
     );
   }
 
   return (
-    <StudentSetup
-      config={config}
-      difficulty={difficulty}
-      setDifficulty={setDifficulty}
-      orderedCategories={orderedCategories}
-      moveCategory={moveCategory}
-      questionsPerCategory={questionsPerCategory}
-      setQuestionsPerCategory={setQuestionsPerCategory}
-      questions={questions}
-      records={records}
-      history={history}
-      freeHintsRemaining={freeHintsRemaining}
-      onStart={startSession}
-    />
+    <>
+      {bridge}
+      <StudentSetup
+        config={config}
+        difficulty={difficulty}
+        setDifficulty={setDifficulty}
+        orderedCategories={orderedCategories}
+        moveCategory={moveCategory}
+        questionsPerCategory={questionsPerCategory}
+        setQuestionsPerCategory={setQuestionsPerCategory}
+        questions={questions}
+        records={records}
+        history={history}
+        freeHintsRemaining={freeHintsRemaining}
+        onStart={startSession}
+      />
+    </>
   );
 }
 

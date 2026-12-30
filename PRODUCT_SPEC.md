@@ -8,7 +8,7 @@ The student will open the app on their own device and share their screen with th
 
 **Important: Do not integrate AI or any AI APIs.** The teacher will manually create all questions, correct answers, hints, explanations, difficulty levels, and exercise categories. The application only needs to display the content, validate answers, calculate scores, manage streaks, and generate a session report.
 
-Build a functional application use Next.js, React with TypeScript, shacdn, and Supabase.
+Build a functional application using React with TypeScript, Tailwind CSS, and Convex.
 
 ## 2. User Roles and Workflow
 
@@ -197,13 +197,12 @@ The student gameplay screen should prioritize the question and answer input. Kee
 For the initial prototype:
 
 - Use a simple web stack suitable for rapid development.
-- Use local storage for daily hints, settings, personal records, and session history.
+- Use Convex as the real-time backend database for questions, lesson settings, daily hints, personal records, and session history (with local storage fallback when `VITE_CONVEX_URL` is not configured).
 - Do not integrate AI APIs, external AI services, or automatic question generation.
-- Do not require a backend or database in the first version.
 - Keep question data, scoring logic, hint logic, and UI components separate.
 - Make scoring rules configurable rather than hard-coded throughout the UI.
 - Include basic input validation and error handling.
 - Ensure the app works after refreshing the page.
-- Keep the project easy to extend with teacher accounts, a database, and multi-device synchronization in the future.
+- Keep the project easy to extend with teacher accounts and multi-device synchronization in the future.
 
 **Implementation priority:** Build a working end-to-end prototype first: teacher question editor → session setup → student gameplay → automatic scoring → results report. Once this flow works reliably, improve the visual design and add optional features.
