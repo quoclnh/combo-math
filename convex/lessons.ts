@@ -67,10 +67,19 @@ export const remove = mutation({
       .query('lessons')
       .withIndex('by_lessonId', (q) => q.eq('lessonId', args.lessonId))
       .unique();
-    if (!existing) return { deleted: false };
+    if (!existing) return { deleted: false, deletedQuestions: 0 };
+
+    // Cascade delete all questions linked to this lesson
+    const linkedQuestions = await ctx.db
+      .query('questions')
+      .withIndex('by_lessonId_order', (q) => q.eq('lessonId', args.lessonId))
+      .collect();
+    for (const question of linkedQuestions) {
+      await ctx.db.delete('questions', question._id);
+    }
 
     await ctx.db.delete('lessons', existing._id);
-    return { deleted: true };
+    return { deleted: true, deletedQuestions: linkedQuestions.length };
   },
 });
 

@@ -127,10 +127,16 @@ export function TeacherAdmin({
   };
 
   const handleDeleteLesson = (lessonId: string) => {
+    const lesson = lessons.find((l) => l.id === lessonId);
+    const linkedCount = questions.filter((q) => q.lessonId === lessonId).length;
+    const message =
+      linkedCount > 0
+        ? `Xóa "${lesson ? formatLessonLabel(lesson) : 'bài học này'}" và toàn bộ ${linkedCount} câu hỏi thuộc bài?`
+        : `Xóa "${lesson ? formatLessonLabel(lesson) : 'bài học này'}"?`;
+    if (!window.confirm(message)) return;
+
     setLessons((current) => current.filter((l) => l.id !== lessonId));
-    setQuestions((current) =>
-      current.map((q) => (q.lessonId === lessonId ? { ...q, lessonId: undefined } : q))
-    );
+    setQuestions((current) => current.filter((q) => q.lessonId !== lessonId));
     setConfig((prev) => {
       if (!prev.lesson.selectedLessonIds) return prev;
       return {
@@ -141,7 +147,12 @@ export function TeacherAdmin({
         },
       };
     });
-    showNotice('ok', 'Đã xóa bài học (các câu hỏi thuộc bài chuyển về chưa gắn bài).');
+    showNotice(
+      'ok',
+      linkedCount > 0
+        ? `Đã xóa bài học và ${linkedCount} câu hỏi liên quan.`
+        : 'Đã xóa bài học.'
+    );
   };
 
   const handleSaveQuestion = (draft: Question) => {
