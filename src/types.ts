@@ -6,8 +6,19 @@ export type Pair = {
   right: string;
 };
 
+/** A textbook lesson ("Bài") from Sách giáo khoa Toán 5 — Kết nối tri thức */
+export type Lesson = {
+  id: string;
+  code: string; // e.g. "Bài 41"
+  title: string; // e.g. "Tìm giá trị phần trăm của một số"
+  volume?: number; // 1 or 2 (Tập 1 / Tập 2)
+  order: number;
+  description?: string;
+};
+
 export type Question = {
   id: string;
+  lessonId?: string;
   text: string;
   category: Category;
   difficulty: Difficulty;
@@ -36,6 +47,7 @@ export type LessonConfig = {
   sessionTitle: string;
   questionsPerCategory: number;
   onlyLessonQuestions: boolean;
+  selectedLessonIds?: string[];
 };
 
 export type AppConfig = {
@@ -52,6 +64,7 @@ export type DailyHintLog = {
 
 export type SessionAnswer = {
   questionId: string;
+  lessonId?: string;
   questionText: string;
   category: Category;
   difficulty: Difficulty;
@@ -67,6 +80,7 @@ export type SessionAnswer = {
 export type SessionReport = {
   id: string;
   sessionTitle: string;
+  lessonIds?: string[];
   completedAt: string;
   difficulty: Difficulty;
   score: number;

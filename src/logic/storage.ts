@@ -1,8 +1,9 @@
-import type { AppConfig, DailyHintLog, Question, Records, SessionReport } from '../types';
-import { defaultConfig, defaultQuestions } from '../data/defaultQuestions';
+import type { AppConfig, DailyHintLog, Lesson, Question, Records, SessionReport } from '../types';
+import { defaultConfig, defaultLessons, defaultQuestions } from '../data/defaultQuestions';
 import { getTodayKey, normalizeDailyHintLog } from './hints';
 
 const STORAGE_KEYS = {
+  lessons: 'math-quest-lessons-v2',
   questions: 'math-quest-questions-v2',
   config: 'math-quest-config-v2',
   records: 'math-quest-records-v2',
@@ -35,6 +36,16 @@ function writeJson(key: string, value: unknown): void {
   } catch {
     // Ignore storage quota errors
   }
+}
+
+export function loadLessons(): Lesson[] {
+  const stored = readJson<Lesson[] | null>(STORAGE_KEYS.lessons, null);
+  if (Array.isArray(stored) && stored.length > 0) return stored;
+  return defaultLessons;
+}
+
+export function saveLessons(lessons: Lesson[]): void {
+  writeJson(STORAGE_KEYS.lessons, lessons);
 }
 
 export function loadQuestions(): Question[] {

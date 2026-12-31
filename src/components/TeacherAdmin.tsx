@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   ArrowLeft,
+  BookOpen,
   Check,
   Copy,
   Download,
@@ -15,25 +16,31 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { AppConfig, Category, Difficulty, Question } from '../types';
+import type { AppConfig, Category, Difficulty, Lesson, Question } from '../types';
 import {
   CATEGORY_ORDER,
   categoryLabels,
   defaultConfig,
   difficultyLabels,
+  emptyLesson,
   emptyQuestion,
+  formatLessonLabel,
 } from '../data/defaultQuestions';
 
 type TeacherAdminProps = {
+  lessons: Lesson[];
+  setLessons: React.Dispatch<React.SetStateAction<Lesson[]>>;
   questions: Question[];
   setQuestions: React.Dispatch<React.SetStateAction<Question[]>>;
   config: AppConfig;
   setConfig: React.Dispatch<React.SetStateAction<AppConfig>>;
 };
 
-type AdminTab = 'bank' | 'settings';
+type AdminTab = 'bank' | 'lessons' | 'settings';
 
 export function TeacherAdmin({
+  lessons,
+  setLessons,
   questions,
   setQuestions,
   config,
@@ -41,18 +48,48 @@ export function TeacherAdmin({
 }: TeacherAdminProps) {
   const [tab, setTab] = useState<AdminTab>('bank');
   const [editing, setEditing] = useState<Question | null>(null);
+  const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
   const [search, setSearch] = useState('');
+  const [filterLesson, setFilterLesson] = useState<string>('all');
   const [filterCategory, setFilterCategory] = useState<Category | 'all'>('all');
   const [filterDifficulty, setFilterDifficulty] = useState<Difficulty | 'all'>('all');
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const sortedLessons = [...lessons].sort((a, b) => a.order - b.order);
+  const selectedLessonIds = config.lesson.selectedLessonIds?.length
+    ? config.lesson.selectedLessonIds
+    : lessons.map((l) => l.id);
+  const activeLessonSet = new Set(selectedLessonIds);
 
   const showNotice = (type: 'ok' | 'err', text: string) => {
     setNotice({ type, text });
     window.setTimeout(() => setNotice(null), 4000);
   };
 
+  const toggleActiveLesson = (lessonId: string) => {
+    setConfig((prev) => {
+      const current = prev.lesson.selectedLessonIds?.length
+        ? prev.lesson.selectedLessonIds
+        : lessons.map((l) => l.id);
+      const exists = current.includes(lessonId);
+      const next = exists ? current.filter((id) => id !== lessonId) : [...current, lessonId];
+      if (next.length === 0) {
+        showNotice('err', 'Cần chọn ít nhất 1 bài học cho buổi luyện tập.');
+        return prev;
+      }
+      return {
+        ...prev,
+        lesson: { ...prev.lesson, selectedLessonIds: next },
+      };
+    });
+  };
+
   const filteredQuestions = questions.filter((q) => {
+    if (filterLesson === '__none__' && q.lessonId) return false;
+    if (filterLesson !== 'all' && filterLesson !== '__none__' && q.lessonId !== filterLesson) {
+      return false;
+    }
     if (filterCategory !== 'all' && q.category !== filterCategory) return false;
     if (filterDifficulty !== 'all' && q.difficulty !== filterDifficulty) return false;
     if (search.trim()) {
@@ -61,6 +98,51 @@ export function TeacherAdmin({
     }
     return true;
   });
+
+  const handleSaveLesson = (draft: Lesson) => {
+    const code = draft.code.trim();
+    const title = draft.title.trim();
+    if (!code || !title) return;
+    const slug = code
+      .toLocaleLowerCase('vi-VN')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    const id = draft.id || `${slug || 'bai'}-${Date.now().toString(36).slice(-4)}`;
+    const clean: Lesson = {
+      id,
+      code,
+      title,
+      volume: draft.volume || 1,
+      order: Number(draft.order) || lessons.length + 1,
+      description: draft.description?.trim() || undefined,
+    };
+
+    setLessons((current) =>
+      draft.id ? current.map((l) => (l.id === clean.id ? clean : l)) : [...current, clean]
+    );
+    setEditingLesson(null);
+    showNotice('ok', draft.id ? 'Đã cập nhật bài học.' : 'Đã thêm bài học mới.');
+  };
+
+  const handleDeleteLesson = (lessonId: string) => {
+    setLessons((current) => current.filter((l) => l.id !== lessonId));
+    setQuestions((current) =>
+      current.map((q) => (q.lessonId === lessonId ? { ...q, lessonId: undefined } : q))
+    );
+    setConfig((prev) => {
+      if (!prev.lesson.selectedLessonIds) return prev;
+      return {
+        ...prev,
+        lesson: {
+          ...prev.lesson,
+          selectedLessonIds: prev.lesson.selectedLessonIds.filter((id) => id !== lessonId),
+        },
+      };
+    });
+    showNotice('ok', 'Đã xóa bài học (các câu hỏi thuộc bài chuyển về chưa gắn bài).');
+  };
 
   const handleSaveQuestion = (draft: Question) => {
     const cleanedOptions = draft.options?.map((o) => o.trim()).filter(Boolean);
@@ -138,6 +220,7 @@ export function TeacherAdmin({
     const payload = {
       exportedAt: new Date().toISOString(),
       config,
+      lessons,
       questions,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -174,6 +257,9 @@ export function TeacherAdmin({
           showNotice('err', 'Không tìm thấy câu hỏi hợp lệ trong file.');
           return;
         }
+        if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.lessons) && parsed.lessons.length > 0) {
+          setLessons(parsed.lessons);
+        }
         setQuestions(valid);
         if (parsed && !Array.isArray(parsed) && parsed.config?.scoring) {
           setConfig(parsed.config);
@@ -189,6 +275,21 @@ export function TeacherAdmin({
 
   const lessonCount = questions.filter((q) => q.inLesson !== false).length;
 
+  // Group filtered questions by textbook lesson ("Bài")
+  const groupedSections: { key: string; lesson: Lesson | null; items: Question[] }[] = [];
+  sortedLessons.forEach((lesson) => {
+    const items = filteredQuestions.filter((q) => q.lessonId === lesson.id);
+    if (items.length > 0 || filterLesson === lesson.id) {
+      groupedSections.push({ key: lesson.id, lesson, items });
+    }
+  });
+  const unassignedItems = filteredQuestions.filter(
+    (q) => !q.lessonId || !lessons.some((l) => l.id === q.lessonId)
+  );
+  if (unassignedItems.length > 0 || filterLesson === '__none__') {
+    groupedSections.push({ key: '__none__', lesson: null, items: unassignedItems });
+  }
+
   return (
     <div className="admin-canvas px-4 py-6 sm:px-8 md:py-9">
       <div className="mx-auto max-w-5xl space-y-6">
@@ -196,10 +297,14 @@ export function TeacherAdmin({
         <header className="flex flex-col justify-between gap-4 border-b border-[#e5dbd0] pb-5 sm:flex-row sm:items-end">
           <div>
             <p className="font-game text-xs font-extrabold uppercase tracking-wider text-[#8a7c6e]">
-              Math Quest · Quản trị giáo viên
+              Math Quest · SGK Toán 5 — Kết nối tri thức
             </p>
             <h1 className="mt-1 text-2xl font-black text-[#3b3532] sm:text-3xl">
-              {tab === 'bank' ? 'Ngân hàng câu hỏi' : 'Cài đặt buổi học & tính điểm'}
+              {tab === 'bank'
+                ? 'Ngân hàng câu hỏi theo Bài'
+                : tab === 'lessons'
+                ? 'Quản lý Bài học'
+                : 'Cài đặt buổi học & tính điểm'}
             </h1>
           </div>
 
@@ -210,6 +315,7 @@ export function TeacherAdmin({
                 onClick={() => {
                   setTab('bank');
                   setEditing(null);
+                  setEditingLesson(null);
                 }}
                 className={`rounded-lg px-3.5 py-2 text-sm font-bold transition ${
                   tab === 'bank'
@@ -222,8 +328,25 @@ export function TeacherAdmin({
               <button
                 type="button"
                 onClick={() => {
+                  setTab('lessons');
+                  setEditing(null);
+                  setEditingLesson(null);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-bold transition ${
+                  tab === 'lessons'
+                    ? 'bg-[#5c4bc4] text-white'
+                    : 'text-[#6c6057] hover:bg-[#f6f1ea]'
+                }`}
+              >
+                <BookOpen size={15} />
+                Bài học ({lessons.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   setTab('settings');
                   setEditing(null);
+                  setEditingLesson(null);
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-bold transition ${
                   tab === 'settings'
@@ -252,12 +375,114 @@ export function TeacherAdmin({
 
         {tab === 'settings' ? (
           <SettingsPanel
+            lessons={sortedLessons}
             config={config}
             setConfig={setConfig}
             onSaved={() => showNotice('ok', 'Đã lưu cấu hình buổi học và điểm số.')}
           />
+        ) : tab === 'lessons' ? (
+          editingLesson ? (
+            <LessonEditor
+              initial={editingLesson}
+              onSave={handleSaveLesson}
+              onCancel={() => setEditingLesson(null)}
+            />
+          ) : (
+            <section className="overflow-hidden rounded-2xl border border-[#e5dbd0] bg-white shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eee6dc] p-4 sm:p-5">
+                <div className="text-sm font-semibold text-[#6e6258]">
+                  Đang kiểm tra <strong className="text-[#5c4bc4]">{activeLessonSet.size}</strong>/
+                  {lessons.length} bài trong buổi học hiện tại
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditingLesson({
+                      ...emptyLesson,
+                      order: sortedLessons.length ? sortedLessons[sortedLessons.length - 1].order + 1 : 1,
+                    })
+                  }
+                  className="btn-game px-4 py-2 text-xs"
+                >
+                  <Plus size={16} />
+                  Thêm Bài mới
+                </button>
+              </div>
+              <div className="divide-y divide-[#f1eae1]">
+                {sortedLessons.map((lesson) => {
+                  const count = questions.filter((q) => q.lessonId === lesson.id).length;
+                  const isActive = activeLessonSet.has(lesson.id);
+                  return (
+                    <div
+                      key={lesson.id}
+                      className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:px-5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleActiveLesson(lesson.id)}
+                        title="Chọn/bỏ bài học cho buổi kiểm tra"
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition ${
+                          isActive
+                            ? 'border-[#5c4bc4] bg-[#5c4bc4] text-white'
+                            : 'border-[#d3c7ba] bg-white text-transparent'
+                        }`}
+                      >
+                        <Check size={14} strokeWidth={3} />
+                      </button>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-[#f3f0ff] px-2 py-0.5 text-xs font-extrabold text-[#5c4bc4]">
+                            {lesson.code}
+                          </span>
+                          <span className="text-sm font-black text-[#3b3532]">{lesson.title}</span>
+                          {lesson.volume && (
+                            <span className="rounded-md bg-[#f5efe8] px-2 py-0.5 text-[11px] font-bold text-[#6e6258]">
+                              Tập {lesson.volume}
+                            </span>
+                          )}
+                        </div>
+                        {lesson.description && (
+                          <p className="mt-1 text-xs text-[#786d64]">{lesson.description}</p>
+                        )}
+                      </div>
+
+                      <span className="shrink-0 rounded-full bg-[#faf6f0] px-2.5 py-1 text-xs font-bold text-[#6c5f55]">
+                        {count} câu hỏi
+                      </span>
+
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingLesson(lesson)}
+                          aria-label="Sửa bài học"
+                          className="rounded-lg p-2 text-[#6e6258] hover:bg-[#f4eee7] hover:text-[#3b3532]"
+                        >
+                          <Edit3 size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteLesson(lesson.id)}
+                          aria-label="Xóa bài học"
+                          className="rounded-lg p-2 text-[#b6646e] hover:bg-[#fff0f2] hover:text-[#a63643]"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {sortedLessons.length === 0 && (
+                  <div className="px-6 py-12 text-center text-sm text-[#8a7d71]">
+                    Chưa có bài học nào. Bấm "Thêm Bài mới" để bắt đầu.
+                  </div>
+                )}
+              </div>
+            </section>
+          )
         ) : editing ? (
           <QuestionEditor
+            lessons={sortedLessons}
             initial={editing}
             onSave={handleSaveQuestion}
             onCancel={() => setEditing(null)}
@@ -268,8 +493,9 @@ export function TeacherAdmin({
             <div className="flex flex-col gap-3 border-b border-[#eee6dc] p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="text-sm font-semibold text-[#6e6258]">
-                  Tổng <strong>{questions.length}</strong> câu · Đang chọn cho buổi học:{' '}
-                  <strong className="text-[#5c4bc4]">{lessonCount}</strong> câu
+                  Tổng <strong>{questions.length}</strong> câu · Đang bật:{' '}
+                  <strong className="text-[#5c4bc4]">{activeLessonSet.size}</strong> bài (
+                  {lessonCount} câu sẵn sàng)
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -290,7 +516,15 @@ export function TeacherAdmin({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setEditing({ ...emptyQuestion })}
+                    onClick={() =>
+                      setEditing({
+                        ...emptyQuestion,
+                        lessonId:
+                          filterLesson !== 'all' && filterLesson !== '__none__'
+                            ? filterLesson
+                            : sortedLessons[0]?.id,
+                      })
+                    }
                     className="btn-game px-4 py-2 text-xs"
                   >
                     <Plus size={16} />
@@ -300,7 +534,7 @@ export function TeacherAdmin({
               </div>
 
               {/* Search & Filters */}
-              <div className="grid gap-2.5 sm:grid-cols-[1fr_180px_140px]">
+              <div className="grid gap-2.5 sm:grid-cols-[1fr_220px_160px_130px]">
                 <div className="relative">
                   <Search size={16} className="absolute left-3.5 top-3 text-[#9a8e82]" />
                   <input
@@ -310,6 +544,19 @@ export function TeacherAdmin({
                     className="admin-field pl-10 text-sm"
                   />
                 </div>
+                <select
+                  value={filterLesson}
+                  onChange={(e) => setFilterLesson(e.target.value)}
+                  className="admin-field text-sm font-semibold"
+                >
+                  <option value="all">Tất cả Bài học</option>
+                  {sortedLessons.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {formatLessonLabel(l)}
+                    </option>
+                  ))}
+                  {unassignedItems.length > 0 && <option value="__none__">Chưa gắn Bài</option>}
+                </select>
                 <select
                   value={filterCategory}
                   onChange={(e) => setFilterCategory(e.target.value as Category | 'all')}
@@ -337,83 +584,143 @@ export function TeacherAdmin({
               </div>
             </div>
 
-            {/* Question List */}
-            <div className="divide-y divide-[#f1eae1]">
-              {filteredQuestions.map((q) => (
-                <div
-                  key={q.id}
-                  className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:px-5"
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggleLesson(q.id)}
-                    title="Chọn/bỏ câu hỏi cho buổi học"
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition ${
-                      q.inLesson !== false
-                        ? 'border-[#5c4bc4] bg-[#5c4bc4] text-white'
-                        : 'border-[#d3c7ba] bg-white text-transparent'
-                    }`}
-                  >
-                    <Check size={14} strokeWidth={3} />
-                  </button>
-
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-[#3b3532]">{q.text}</p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#786d64]">
-                      <span className="rounded-md bg-[#f5efe8] px-2 py-0.5 text-[#5a4e45]">
-                        {categoryLabels[q.category]}
-                      </span>
-                      <span
-                        className={`rounded-md px-2 py-0.5 ${
-                          q.difficulty === 'easy'
-                            ? 'bg-[#eaf8ed] text-[#2f7c42]'
-                            : q.difficulty === 'medium'
-                            ? 'bg-[#fff6dc] text-[#9b6c11]'
-                            : 'bg-[#ffedf0] text-[#b44351]'
-                        }`}
-                      >
-                        {difficultyLabels[q.difficulty]}
-                      </span>
-                      {q.image && (
-                        <span className="inline-flex items-center gap-1 text-[#5c4bc4]">
-                          <ImageIcon size={13} />
-                          Có ảnh
+            {/* Question List grouped by "Bài" */}
+            <div>
+              {groupedSections.map((section) => {
+                const isLessonActive = section.lesson
+                  ? activeLessonSet.has(section.lesson.id)
+                  : false;
+                return (
+                  <div key={section.key} className="border-b border-[#ece3d9] last:border-b-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-[#faf6f0] px-4 py-2.5 sm:px-5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <BookOpen size={15} className="text-[#5c4bc4]" />
+                        <span className="text-sm font-black text-[#3b3532]">
+                          {section.lesson
+                            ? formatLessonLabel(section.lesson)
+                            : 'Chưa gắn Bài học'}
                         </span>
+                        {section.lesson?.volume && (
+                          <span className="rounded bg-white px-2 py-0.5 text-[11px] font-bold text-[#786d64] ring-1 ring-[#e5dbd0]">
+                            Tập {section.lesson.volume}
+                          </span>
+                        )}
+                        <span className="text-xs font-bold text-[#8a7d71]">
+                          ({section.items.length} câu)
+                        </span>
+                        {section.lesson && (
+                          <button
+                            type="button"
+                            onClick={() => toggleActiveLesson(section.lesson!.id)}
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold transition ${
+                              isLessonActive
+                                ? 'bg-[#5c4bc4] text-white'
+                                : 'bg-[#e8e0d6] text-[#6d6258] hover:bg-[#dad0c3]'
+                            }`}
+                          >
+                            {isLessonActive ? 'Đang kiểm tra' : 'Bật kiểm tra'}
+                          </button>
+                        )}
+                      </div>
+                      {section.lesson && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditing({ ...emptyQuestion, lessonId: section.lesson!.id })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-[#5c4bc4] ring-1 ring-[#ddd1c4] hover:bg-[#f3f0ff]"
+                        >
+                          <Plus size={13} />
+                          Thêm câu
+                        </button>
                       )}
-                      <span className="truncate">Đáp án: {q.answer}</span>
+                    </div>
+
+                    <div className="divide-y divide-[#f1eae1]">
+                      {section.items.map((q) => (
+                        <div
+                          key={q.id}
+                          className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:px-5"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleLesson(q.id)}
+                            title="Chọn/bỏ câu hỏi cho buổi học"
+                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition ${
+                              q.inLesson !== false
+                                ? 'border-[#5c4bc4] bg-[#5c4bc4] text-white'
+                                : 'border-[#d3c7ba] bg-white text-transparent'
+                            }`}
+                          >
+                            <Check size={14} strokeWidth={3} />
+                          </button>
+
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-bold text-[#3b3532]">{q.text}</p>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#786d64]">
+                              <span className="rounded-md bg-[#f5efe8] px-2 py-0.5 text-[#5a4e45]">
+                                {categoryLabels[q.category]}
+                              </span>
+                              <span
+                                className={`rounded-md px-2 py-0.5 ${
+                                  q.difficulty === 'easy'
+                                    ? 'bg-[#eaf8ed] text-[#2f7c42]'
+                                    : q.difficulty === 'medium'
+                                    ? 'bg-[#fff6dc] text-[#9b6c11]'
+                                    : 'bg-[#ffedf0] text-[#b44351]'
+                                }`}
+                              >
+                                {difficultyLabels[q.difficulty]}
+                              </span>
+                              {q.image && (
+                                <span className="inline-flex items-center gap-1 text-[#5c4bc4]">
+                                  <ImageIcon size={13} />
+                                  Có ảnh
+                                </span>
+                              )}
+                              <span className="truncate">Đáp án: {q.answer}</span>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleEdit(q)}
+                              aria-label="Sửa"
+                              className="rounded-lg p-2 text-[#6e6258] hover:bg-[#f4eee7] hover:text-[#3b3532]"
+                            >
+                              <Edit3 size={16} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicate(q)}
+                              aria-label="Nhân bản"
+                              className="rounded-lg p-2 text-[#6e6258] hover:bg-[#f4eee7] hover:text-[#3b3532]"
+                            >
+                              <Copy size={16} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(q.id)}
+                              aria-label="Xóa"
+                              className="rounded-lg p-2 text-[#b6646e] hover:bg-[#fff0f2] hover:text-[#a63643]"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      {section.items.length === 0 && (
+                        <div className="px-5 py-6 text-center text-xs text-[#8a7d71]">
+                          Chưa có câu hỏi nào trong bài này.
+                        </div>
+                      )}
                     </div>
                   </div>
+                );
+              })}
 
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(q)}
-                      aria-label="Sửa"
-                      className="rounded-lg p-2 text-[#6e6258] hover:bg-[#f4eee7] hover:text-[#3b3532]"
-                    >
-                      <Edit3 size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDuplicate(q)}
-                      aria-label="Nhân bản"
-                      className="rounded-lg p-2 text-[#6e6258] hover:bg-[#f4eee7] hover:text-[#3b3532]"
-                    >
-                      <Copy size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(q.id)}
-                      aria-label="Xóa"
-                      className="rounded-lg p-2 text-[#b6646e] hover:bg-[#fff0f2] hover:text-[#a63643]"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </div>
-              ))}
-
-              {filteredQuestions.length === 0 && (
+              {groupedSections.length === 0 && (
                 <div className="px-6 py-12 text-center text-sm text-[#8a7d71]">
                   Không có câu hỏi nào phù hợp với bộ lọc hiện tại.
                 </div>
@@ -435,10 +742,12 @@ export function TeacherAdmin({
 }
 
 function QuestionEditor({
+  lessons,
   initial,
   onSave,
   onCancel,
 }: {
+  lessons: Lesson[];
   initial: Question;
   onSave: (q: Question) => void;
   onCancel: () => void;
@@ -492,7 +801,25 @@ function QuestionEditor({
           />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[#4a4038]">
+              Bài học (Kết nối tri thức)
+            </label>
+            <select
+              value={form.lessonId || ''}
+              onChange={(e) => update({ lessonId: e.target.value || undefined })}
+              className="admin-field"
+            >
+              <option value="">— Chưa gắn Bài —</option>
+              {lessons.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {formatLessonLabel(l)}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div>
             <label className="mb-1.5 block text-sm font-bold text-[#4a4038]">Dạng bài</label>
             <select
@@ -769,16 +1096,140 @@ function QuestionEditor({
   );
 }
 
+function LessonEditor({
+  initial,
+  onSave,
+  onCancel,
+}: {
+  initial: Lesson;
+  onSave: (lesson: Lesson) => void;
+  onCancel: () => void;
+}) {
+  const [form, setForm] = useState<Lesson>(initial);
+  const canSave = Boolean(form.code.trim() && form.title.trim());
+
+  return (
+    <div className="rounded-2xl border border-[#e5dbd0] bg-white p-5 shadow-sm sm:p-7">
+      <button
+        type="button"
+        onClick={onCancel}
+        className="mb-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#6f6359] hover:text-[#3b3532]"
+      >
+        <ArrowLeft size={15} />
+        Quay lại danh sách Bài học
+      </button>
+
+      <h2 className="text-xl font-black text-[#3b3532]">
+        {form.id ? 'Chỉnh sửa Bài học' : 'Thêm Bài học mới'}
+      </h2>
+
+      <div className="mt-5 space-y-4">
+        <div className="grid gap-4 sm:grid-cols-[160px_1fr]">
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[#4a4038]">Số hiệu</label>
+            <input
+              value={form.code}
+              onChange={(e) => setForm({ ...form, code: e.target.value })}
+              placeholder="Ví dụ: Bài 41"
+              className="admin-field"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[#4a4038]">Tên bài học</label>
+            <input
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              placeholder="Ví dụ: Tìm giá trị phần trăm của một số"
+              className="admin-field"
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[#4a4038]">Tập sách</label>
+            <select
+              value={form.volume || 1}
+              onChange={(e) => setForm({ ...form, volume: Number(e.target.value) })}
+              className="admin-field"
+            >
+              <option value={1}>Tập 1</option>
+              <option value={2}>Tập 2</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-bold text-[#4a4038]">Thứ tự sắp xếp</label>
+            <input
+              type="number"
+              min={1}
+              value={form.order}
+              onChange={(e) => setForm({ ...form, order: Number(e.target.value) || 1 })}
+              className="admin-field"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-sm font-bold text-[#4a4038]">
+            Ghi chú kiến thức <span className="font-normal text-[#8a7d71]">(không bắt buộc)</span>
+          </label>
+          <textarea
+            rows={2}
+            value={form.description || ''}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+            placeholder="Ví dụ: Tìm a% của một số và bài toán giảm giá thực tế."
+            className="admin-field resize-y"
+          />
+        </div>
+      </div>
+
+      <div className="mt-6 flex justify-end gap-3 border-t border-[#eee6dc] pt-5">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-xl border border-[#ddd1c4] px-5 py-2.5 text-sm font-bold text-[#5e5248] hover:bg-[#f7f2eb]"
+        >
+          Hủy
+        </button>
+        <button
+          type="button"
+          disabled={!canSave}
+          onClick={() => onSave(form)}
+          className="btn-game px-6 py-2.5 text-sm"
+        >
+          <Save size={16} />
+          Lưu bài học
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function SettingsPanel({
+  lessons,
   config,
   setConfig,
   onSaved,
 }: {
+  lessons: Lesson[];
   config: AppConfig;
   setConfig: React.Dispatch<React.SetStateAction<AppConfig>>;
   onSaved: () => void;
 }) {
   const [draft, setDraft] = useState<AppConfig>(config);
+  const selectedIds = draft.lesson.selectedLessonIds?.length
+    ? draft.lesson.selectedLessonIds
+    : lessons.map((l) => l.id);
+
+  const toggleLessonInDraft = (id: string) => {
+    const exists = selectedIds.includes(id);
+    const next = exists ? selectedIds.filter((item) => item !== id) : [...selectedIds, id];
+    if (next.length === 0) return;
+    setDraft({
+      ...draft,
+      lesson: { ...draft.lesson, selectedLessonIds: next },
+    });
+  };
 
   const handleSave = () => {
     setConfig(draft);
@@ -837,6 +1288,50 @@ function SettingsPanel({
         />
         Chỉ sử dụng các câu hỏi đã tích chọn "Trong buổi học"
       </label>
+
+      {/* Selected textbook lessons for this session */}
+      <div>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-black text-[#3b3532]">
+            Chọn Bài học kiểm tra trong buổi ({selectedIds.length}/{lessons.length})
+          </h3>
+          <button
+            type="button"
+            onClick={() =>
+              setDraft({
+                ...draft,
+                lesson: { ...draft.lesson, selectedLessonIds: lessons.map((l) => l.id) },
+              })
+            }
+            className="text-xs font-bold text-[#5c4bc4] hover:underline"
+          >
+            Chọn tất cả
+          </button>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {lessons.map((lesson) => {
+            const checked = selectedIds.includes(lesson.id);
+            return (
+              <label
+                key={lesson.id}
+                className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
+                  checked
+                    ? 'border-[#5c4bc4] bg-[#f4f1ff] text-[#3b3532]'
+                    : 'border-[#e5dbd0] bg-white text-[#6e6258] hover:bg-[#faf6f0]'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggleLessonInDraft(lesson.id)}
+                  className="h-4 w-4 accent-[#5c4bc4]"
+                />
+                <span className="truncate">{formatLessonLabel(lesson)}</span>
+              </label>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Difficulty Multipliers */}
       <div>

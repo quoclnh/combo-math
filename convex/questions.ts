@@ -4,6 +4,7 @@ import { categoryValidator, difficultyValidator, pairValidator } from './schema'
 
 const questionInputValidator = v.object({
   id: v.string(),
+  lessonId: v.optional(v.string()),
   text: v.string(),
   category: categoryValidator,
   difficulty: difficultyValidator,
@@ -15,22 +16,52 @@ const questionInputValidator = v.object({
   inLesson: v.optional(v.boolean()),
 });
 
+function mapQuestionDoc(doc: {
+  questionId: string;
+  lessonId?: string;
+  text: string;
+  category: 'multiple-choice' | 'matching' | 'missing' | 'true-false' | 'sorting';
+  difficulty: 'easy' | 'medium' | 'hard';
+  answer: string;
+  alternatives?: string[];
+  options?: string[];
+  pairs?: { left: string; right: string }[];
+  image?: string;
+  inLesson?: boolean;
+}) {
+  return {
+    id: doc.questionId,
+    lessonId: doc.lessonId,
+    text: doc.text,
+    category: doc.category,
+    difficulty: doc.difficulty,
+    answer: doc.answer,
+    alternatives: doc.alternatives,
+    options: doc.options,
+    pairs: doc.pairs,
+    image: doc.image,
+    inLesson: doc.inLesson,
+  };
+}
+
 export const list = query({
   args: {},
   handler: async (ctx) => {
     const docs = await ctx.db.query('questions').withIndex('by_order').collect();
-    return docs.map((doc) => ({
-      id: doc.questionId,
-      text: doc.text,
-      category: doc.category,
-      difficulty: doc.difficulty,
-      answer: doc.answer,
-      alternatives: doc.alternatives,
-      options: doc.options,
-      pairs: doc.pairs,
-      image: doc.image,
-      inLesson: doc.inLesson,
-    }));
+    return docs.map(mapQuestionDoc);
+  },
+});
+
+export const listByLesson = query({
+  args: {
+    lessonId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const docs = await ctx.db
+      .query('questions')
+      .withIndex('by_lessonId_order', (q) => q.eq('lessonId', args.lessonId))
+      .collect();
+    return docs.map(mapQuestionDoc);
   },
 });
 
@@ -41,13 +72,14 @@ export const replaceAll = mutation({
   handler: async (ctx, args) => {
     const existing = await ctx.db.query('questions').collect();
     for (const doc of existing) {
-      await ctx.db.delete(doc._id);
+      await ctx.db.delete('questions', doc._id);
     }
 
     for (let i = 0; i < args.questions.length; i += 1) {
       const q = args.questions[i];
       await ctx.db.insert('questions', {
         questionId: q.id,
+        lessonId: q.lessonId,
         text: q.text,
         category: q.category,
         difficulty: q.difficulty,
@@ -76,6 +108,7 @@ export const seedIfEmpty = mutation({
       const q = args.questions[i];
       await ctx.db.insert('questions', {
         questionId: q.id,
+        lessonId: q.lessonId,
         text: q.text,
         category: q.category,
         difficulty: q.difficulty,

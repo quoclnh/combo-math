@@ -37,6 +37,7 @@ export const listHistory = query({
     return docs.map((doc) => ({
       id: doc.sessionId,
       sessionTitle: doc.sessionTitle,
+      lessonIds: doc.lessonIds,
       completedAt: doc.completedAt,
       difficulty: doc.difficulty,
       score: doc.score,
@@ -54,6 +55,7 @@ export const recordSession = mutation({
     report: v.object({
       id: v.string(),
       sessionTitle: v.string(),
+      lessonIds: v.optional(v.array(v.string())),
       completedAt: v.string(),
       difficulty: difficultyValidator,
       score: v.number(),
@@ -64,6 +66,7 @@ export const recordSession = mutation({
       answers: v.array(
         v.object({
           questionId: v.string(),
+          lessonId: v.optional(v.string()),
           questionText: v.string(),
           category: categoryValidator,
           difficulty: difficultyValidator,
@@ -83,6 +86,7 @@ export const recordSession = mutation({
     await ctx.db.insert('sessions', {
       sessionId: report.id,
       sessionTitle: report.sessionTitle,
+      lessonIds: report.lessonIds,
       completedAt: report.completedAt,
       difficulty: report.difficulty,
       score: report.score,
@@ -118,7 +122,7 @@ export const recordSession = mutation({
     };
 
     if (existing) {
-      await ctx.db.patch(existing._id, nextRecords);
+      await ctx.db.patch('records', existing._id, nextRecords);
     } else {
       await ctx.db.insert('records', {
         key: DEFAULT_KEY,
@@ -155,7 +159,7 @@ export const saveDailyHintLog = mutation({
       .withIndex('by_date', (q) => q.eq('date', args.date))
       .unique();
     if (existing) {
-      await ctx.db.patch(existing._id, { used: args.used });
+      await ctx.db.patch('dailyHints', existing._id, { used: args.used });
     } else {
       await ctx.db.insert('dailyHints', { date: args.date, used: args.used });
     }

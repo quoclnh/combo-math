@@ -27,8 +27,21 @@ export const hintTypeValidator = v.union(
 );
 
 export default defineSchema({
+  // Textbook lessons ("Bài") from Sách giáo khoa Toán 5 — Kết nối tri thức
+  lessons: defineTable({
+    lessonId: v.string(),
+    code: v.string(), // e.g. "Bài 41"
+    title: v.string(), // e.g. "Tìm giá trị phần trăm của một số"
+    volume: v.optional(v.number()), // 1 or 2 (Tập 1 / Tập 2)
+    order: v.number(),
+    description: v.optional(v.string()),
+  })
+    .index('by_lessonId', ['lessonId'])
+    .index('by_order', ['order']),
+
   questions: defineTable({
     questionId: v.string(),
+    lessonId: v.optional(v.string()), // References lessons.lessonId
     text: v.string(),
     category: categoryValidator,
     difficulty: difficultyValidator,
@@ -41,7 +54,9 @@ export default defineSchema({
     order: v.number(),
   })
     .index('by_questionId', ['questionId'])
-    .index('by_order', ['order']),
+    .index('by_order', ['order'])
+    .index('by_lessonId_order', ['lessonId', 'order'])
+    .index('by_lessonId_category_difficulty', ['lessonId', 'category', 'difficulty']),
 
   appConfig: defineTable({
     key: v.string(),
@@ -65,6 +80,7 @@ export default defineSchema({
       sessionTitle: v.string(),
       questionsPerCategory: v.number(),
       onlyLessonQuestions: v.boolean(),
+      selectedLessonIds: v.optional(v.array(v.string())),
     }),
   }).index('by_key', ['key']),
 
@@ -81,6 +97,7 @@ export default defineSchema({
   sessions: defineTable({
     sessionId: v.string(),
     sessionTitle: v.string(),
+    lessonIds: v.optional(v.array(v.string())),
     completedAt: v.string(),
     difficulty: difficultyValidator,
     score: v.number(),
@@ -91,6 +108,7 @@ export default defineSchema({
     answers: v.array(
       v.object({
         questionId: v.string(),
+        lessonId: v.optional(v.string()),
         questionText: v.string(),
         category: categoryValidator,
         difficulty: difficultyValidator,

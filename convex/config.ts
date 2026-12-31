@@ -24,6 +24,7 @@ const configValidator = v.object({
     sessionTitle: v.string(),
     questionsPerCategory: v.number(),
     onlyLessonQuestions: v.boolean(),
+    selectedLessonIds: v.optional(v.array(v.string())),
   }),
 });
 
@@ -52,7 +53,7 @@ export const save = mutation({
       .withIndex('by_key', (q) => q.eq('key', DEFAULT_KEY))
       .unique();
     if (existing) {
-      await ctx.db.patch(existing._id, {
+      await ctx.db.patch('appConfig', existing._id, {
         scoring: args.config.scoring,
         lesson: args.config.lesson,
       });

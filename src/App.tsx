@@ -4,6 +4,7 @@ import type {
   Category,
   DailyHintLog,
   Difficulty,
+  Lesson,
   Question,
   Records,
   SessionAnswer,
@@ -12,16 +13,19 @@ import type {
 import { CATEGORY_ORDER } from './data/defaultQuestions';
 import { calculatePoints, checkQuestionAnswer, formatReadableAnswer } from './logic/scoring';
 import { consumeHint, evaluateAttemptOutcome, getFreeHintsRemaining } from './logic/hints';
+import { filterQuestionsForSession, getActiveLessonIds } from './logic/lessonFilter';
 import { isConvexConfigured } from './logic/convexApi';
 import {
   loadConfig,
   loadDailyHintLog,
   loadHistory,
+  loadLessons,
   loadQuestions,
   loadRecords,
   saveConfig,
   saveDailyHintLog,
   saveHistory,
+  saveLessons,
   saveQuestions,
   saveRecords,
 } from './logic/storage';
@@ -55,6 +59,7 @@ function createPlayState(question: Question): PlayQuestionState {
 
 function App() {
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
+  const [lessons, setLessons] = useState<Lesson[]>(loadLessons);
   const [questions, setQuestions] = useState<Question[]>(loadQuestions);
   const [config, setConfig] = useState<AppConfig>(loadConfig);
   const [records, setRecords] = useState<Records>(loadRecords);
@@ -85,6 +90,17 @@ function App() {
     convexHandlersRef.current = handlers;
   }, []);
 
+  const handleSetLessons: React.Dispatch<React.SetStateAction<Lesson[]>> = useCallback(
+    (updater) => {
+      setLessons((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        convexHandlersRef.current?.saveLessons(next);
+        return next;
+      });
+    },
+    []
+  );
+
   const handleSetQuestions: React.Dispatch<React.SetStateAction<Question[]>> = useCallback(
     (updater) => {
       setQuestions((prev) => {
@@ -109,6 +125,7 @@ function App() {
 
   const bridge = isConvexConfigured ? (
     <ConvexBridge
+      onLessons={setLessons}
       onQuestions={setQuestions}
       onConfig={setConfig}
       onRecords={setRecords}
@@ -124,6 +141,7 @@ function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
+  useEffect(() => saveLessons(lessons), [lessons]);
   useEffect(() => saveQuestions(questions), [questions]);
   useEffect(() => saveConfig(config), [config]);
   useEffect(() => saveRecords(records), [records]);
@@ -136,6 +154,8 @@ function App() {
       <>
         {bridge}
         <TeacherAdmin
+          lessons={lessons}
+          setLessons={handleSetLessons}
           questions={questions}
           setQuestions={handleSetQuestions}
           config={config}
@@ -156,9 +176,7 @@ function App() {
   };
 
   const startSession = () => {
-    const pool = config.lesson.onlyLessonQuestions
-      ? questions.filter((q) => q.inLesson !== false)
-      : questions;
+    const pool = filterQuestionsForSession(questions, config, lessons);
 
     const sessionQuestions = orderedCategories.flatMap((category) => {
       const exact = pool
@@ -243,6 +261,7 @@ function App() {
 
     const recordAnswer: SessionAnswer = {
       questionId: question.id,
+      lessonId: question.lessonId,
       questionText: question.text,
       category: question.category,
       difficulty,
@@ -278,6 +297,7 @@ function App() {
     const report: SessionReport = {
       id: `session-${Date.now()}`,
       sessionTitle: config.lesson.sessionTitle,
+      lessonIds: getActiveLessonIds(config, lessons),
       completedAt: new Date().toISOString(),
       difficulty,
       score,
@@ -361,6 +381,7 @@ function App() {
       {bridge}
       <StudentSetup
         config={config}
+        lessons={lessons}
         difficulty={difficulty}
         setDifficulty={setDifficulty}
         orderedCategories={orderedCategories}

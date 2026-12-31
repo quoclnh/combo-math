@@ -1,4 +1,4 @@
-import type { AppConfig, Category, Difficulty, Question } from '../types';
+import type { AppConfig, Category, Difficulty, Lesson, Question } from '../types';
 
 export const CATEGORY_ORDER: Category[] = [
   'multiple-choice',
@@ -30,6 +30,72 @@ export const difficultyLabels: Record<Difficulty, string> = {
   hard: 'Khó',
 };
 
+/**
+ * Sample lessons aligned with Sách giáo khoa Toán 5 — Kết nối tri thức với cuộc sống.
+ * Teachers can freely add, edit, or delete lessons in /admin.
+ */
+export const defaultLessons: Lesson[] = [
+  {
+    id: 'bai-10',
+    code: 'Bài 10',
+    title: 'Khái niệm số thập phân',
+    volume: 1,
+    order: 10,
+    description: 'Giá trị các chữ số trong số thập phân, đổi phân số thập phân.',
+  },
+  {
+    id: 'bai-11',
+    code: 'Bài 11',
+    title: 'So sánh các số thập phân',
+    volume: 1,
+    order: 11,
+    description: 'So sánh và sắp xếp các số thập phân, phân số.',
+  },
+  {
+    id: 'bai-19',
+    code: 'Bài 19',
+    title: 'Phép cộng số thập phân',
+    volume: 1,
+    order: 19,
+    description: 'Cộng hai số thập phân và tìm số hạng chưa biết.',
+  },
+  {
+    id: 'bai-21',
+    code: 'Bài 21',
+    title: 'Phép nhân số thập phân',
+    volume: 1,
+    order: 21,
+    description: 'Nhân số thập phân với số tự nhiên, 10/100/1000, và số thập phân.',
+  },
+  {
+    id: 'bai-26',
+    code: 'Bài 26',
+    title: 'Hình tam giác. Diện tích hình tam giác',
+    volume: 1,
+    order: 26,
+    description: 'Tính diện tích hình tam giác, hình chữ nhật, hình vuông.',
+  },
+  {
+    id: 'bai-41',
+    code: 'Bài 41',
+    title: 'Tìm giá trị phần trăm của một số',
+    volume: 2,
+    order: 41,
+    description: 'Tìm a% của một số và bài toán giảm giá thực tế.',
+  },
+  {
+    id: 'bai-56',
+    code: 'Bài 56',
+    title: 'Các đơn vị đo thời gian, vận tốc',
+    volume: 2,
+    order: 56,
+    description: 'Đổi đơn vị đo độ dài, khối lượng, thể tích, thời gian và tính vận tốc.',
+  },
+];
+
+export const formatLessonLabel = (lesson: Pick<Lesson, 'code' | 'title'>): string =>
+  `${lesson.code}: ${lesson.title}`;
+
 export const defaultConfig: AppConfig = {
   scoring: {
     basePoints: 10,
@@ -53,6 +119,7 @@ export const defaultConfig: AppConfig = {
     sessionTitle: 'Thử thách Toán lớp 5',
     questionsPerCategory: 2,
     onlyLessonQuestions: false,
+    selectedLessonIds: defaultLessons.map((l) => l.id),
   },
 };
 
@@ -60,6 +127,7 @@ export const defaultQuestions: Question[] = [
   // Multiple-choice
   {
     id: 'mc-e1',
+    lessonId: 'bai-19',
     text: 'Kết quả của 3,5 + 2,75 là bao nhiêu?',
     category: 'multiple-choice',
     difficulty: 'easy',
@@ -70,6 +138,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'mc-e2',
+    lessonId: 'bai-10',
     text: 'Chữ số 7 trong số thập phân 14,72 có giá trị là bao nhiêu?',
     category: 'multiple-choice',
     difficulty: 'easy',
@@ -80,6 +149,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'mc-m1',
+    lessonId: 'bai-41',
     text: 'Một chiếc cặp giá 250.000đ được giảm 20%. Giá sau khi giảm là bao nhiêu?',
     category: 'multiple-choice',
     difficulty: 'medium',
@@ -90,6 +160,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'mc-m2',
+    lessonId: 'bai-21',
     text: 'Kết quả của phép tính 4,5 × 1,2 là bao nhiêu?',
     category: 'multiple-choice',
     difficulty: 'medium',
@@ -100,6 +171,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'mc-h1',
+    lessonId: 'bai-26',
     text: 'Một hình tam giác có đáy 12 cm và chiều cao 7,5 cm. Diện tích hình tam giác là:',
     category: 'multiple-choice',
     difficulty: 'hard',
@@ -110,6 +182,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'mc-h2',
+    lessonId: 'bai-41',
     text: '25% của 160 bằng bao nhiêu?',
     category: 'multiple-choice',
     difficulty: 'hard',
@@ -121,6 +194,7 @@ export const defaultQuestions: Question[] = [
   // True or False
   {
     id: 'tf-e1',
+    lessonId: 'bai-11',
     text: 'Số thập phân 7,8 lớn hơn số thập phân 7,08.',
     category: 'true-false',
     difficulty: 'easy',
@@ -130,6 +204,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'tf-e2',
+    lessonId: 'bai-56',
     text: '1 giờ 30 phút bằng 1,3 giờ.',
     category: 'true-false',
     difficulty: 'easy',
@@ -139,6 +214,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'tf-m1',
+    lessonId: 'bai-21',
     text: 'Khi nhân một số thập phân với 100, ta dịch dấu phẩy sang phải hai chữ số.',
     category: 'true-false',
     difficulty: 'medium',
@@ -148,6 +224,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'tf-m2',
+    lessonId: 'bai-10',
     text: 'Phân số 3/5 viết dưới dạng số thập phân là 0,35.',
     category: 'true-false',
     difficulty: 'medium',
@@ -157,6 +234,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'tf-h1',
+    lessonId: 'bai-41',
     text: 'Phân số 6/8 bằng phân số 3/4 và đều bằng 75%.',
     category: 'true-false',
     difficulty: 'hard',
@@ -166,6 +244,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'tf-h2',
+    lessonId: 'bai-26',
     text: 'Nếu cạnh hình vuông tăng gấp đôi thì diện tích tăng gấp đôi.',
     category: 'true-false',
     difficulty: 'hard',
@@ -177,6 +256,7 @@ export const defaultQuestions: Question[] = [
   // Missing number / text
   {
     id: 'ms-e1',
+    lessonId: 'bai-21',
     text: 'Điền số còn thiếu: 4 × ___ = 36',
     category: 'missing',
     difficulty: 'easy',
@@ -186,6 +266,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'ms-e2',
+    lessonId: 'bai-19',
     text: 'Điền số thập phân thích hợp: 2,5 + ___ = 6',
     category: 'missing',
     difficulty: 'easy',
@@ -195,6 +276,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'ms-m1',
+    lessonId: 'bai-21',
     text: 'Tìm x biết: x × 4 = 18',
     category: 'missing',
     difficulty: 'medium',
@@ -204,6 +286,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'ms-m2',
+    lessonId: 'bai-56',
     text: 'Điền số thích hợp: 3 km 450 m = ___ km',
     category: 'missing',
     difficulty: 'medium',
@@ -213,6 +296,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'ms-h1',
+    lessonId: 'bai-26',
     text: 'Một hình chữ nhật dài 12 cm, rộng 7 cm. Diện tích là ___ cm².',
     category: 'missing',
     difficulty: 'hard',
@@ -221,6 +305,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'ms-h2',
+    lessonId: 'bai-56',
     text: 'Một ô tô đi quãng đường 135 km trong 2,5 giờ. Vận tốc là ___ km/giờ.',
     category: 'missing',
     difficulty: 'hard',
@@ -231,6 +316,7 @@ export const defaultQuestions: Question[] = [
   // Matching
   {
     id: 'mt-e1',
+    lessonId: 'bai-19',
     text: 'Nối phép tính với kết quả đúng.',
     category: 'matching',
     difficulty: 'easy',
@@ -244,6 +330,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'mt-m1',
+    lessonId: 'bai-10',
     text: 'Nối mỗi phân số với số thập phân tương ứng.',
     category: 'matching',
     difficulty: 'medium',
@@ -257,6 +344,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'mt-h1',
+    lessonId: 'bai-56',
     text: 'Nối đại lượng với cách đổi phù hợp.',
     category: 'matching',
     difficulty: 'hard',
@@ -272,6 +360,7 @@ export const defaultQuestions: Question[] = [
   // Sorting
   {
     id: 'st-e1',
+    lessonId: 'bai-11',
     text: 'Sắp xếp các số theo thứ tự từ bé đến lớn.',
     category: 'sorting',
     difficulty: 'easy',
@@ -281,6 +370,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'st-m1',
+    lessonId: 'bai-11',
     text: 'Sắp xếp các số thập phân theo thứ tự từ bé đến lớn.',
     category: 'sorting',
     difficulty: 'medium',
@@ -290,6 +380,7 @@ export const defaultQuestions: Question[] = [
   },
   {
     id: 'st-h1',
+    lessonId: 'bai-11',
     text: 'Sắp xếp các phân số theo thứ tự từ lớn đến bé.',
     category: 'sorting',
     difficulty: 'hard',
@@ -299,8 +390,18 @@ export const defaultQuestions: Question[] = [
   },
 ];
 
+export const emptyLesson: Lesson = {
+  id: '',
+  code: '',
+  title: '',
+  volume: 2,
+  order: 1,
+  description: '',
+};
+
 export const emptyQuestion: Question = {
   id: '',
+  lessonId: 'bai-41',
   text: '',
   category: 'multiple-choice',
   difficulty: 'easy',

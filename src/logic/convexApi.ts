@@ -1,9 +1,27 @@
 import { makeFunctionReference } from 'convex/server';
-import type { AppConfig, DailyHintLog, Question, Records, SessionReport } from '../types';
+import type { AppConfig, DailyHintLog, Lesson, Question, Records, SessionReport } from '../types';
 
 export const convexApi = {
+  lessons: {
+    list: makeFunctionReference<'query', Record<string, never>, Lesson[]>('lessons:list'),
+    upsert: makeFunctionReference<'mutation', { lesson: Lesson }, string>('lessons:upsert'),
+    remove: makeFunctionReference<'mutation', { lessonId: string }, { deleted: boolean }>(
+      'lessons:remove'
+    ),
+    replaceAll: makeFunctionReference<'mutation', { lessons: Lesson[] }, { count: number }>(
+      'lessons:replaceAll'
+    ),
+    seedIfEmpty: makeFunctionReference<
+      'mutation',
+      { lessons: Lesson[] },
+      { seeded: boolean; count?: number }
+    >('lessons:seedIfEmpty'),
+  },
   questions: {
     list: makeFunctionReference<'query', Record<string, never>, Question[]>('questions:list'),
+    listByLesson: makeFunctionReference<'query', { lessonId: string }, Question[]>(
+      'questions:listByLesson'
+    ),
     replaceAll: makeFunctionReference<'mutation', { questions: Question[] }, { count: number }>(
       'questions:replaceAll'
     ),

@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { useMutation, useQuery } from 'convex/react';
-import type { AppConfig, DailyHintLog, Question, Records, SessionReport } from '../types';
-import { defaultQuestions } from '../data/defaultQuestions';
+import type { AppConfig, DailyHintLog, Lesson, Question, Records, SessionReport } from '../types';
+import { defaultLessons, defaultQuestions } from '../data/defaultQuestions';
 import { convexApi } from '../logic/convexApi';
 import { getTodayKey } from '../logic/hints';
 
 export type ConvexSyncHandlers = {
+  saveLessons: (lessons: Lesson[]) => void;
   saveQuestions: (questions: Question[]) => void;
   saveConfig: (config: AppConfig) => void;
   recordSession: (report: SessionReport) => void;
@@ -14,10 +15,11 @@ export type ConvexSyncHandlers = {
 
 /**
  * Headless component mounted only when ConvexProvider is active (VITE_CONVEX_URL set).
- * Hydrates React state from Convex real-time queries, seeds default questions if the DB is empty,
+ * Hydrates React state from Convex real-time queries, seeds default lessons & questions if empty,
  * and registers mutation callbacks so user actions persist to Convex.
  */
 export function ConvexBridge({
+  onLessons,
   onQuestions,
   onConfig,
   onRecords,
@@ -25,6 +27,7 @@ export function ConvexBridge({
   onHintLog,
   onRegisterHandlers,
 }: {
+  onLessons: (lessons: Lesson[]) => void;
   onQuestions: (questions: Question[]) => void;
   onConfig: (config: AppConfig) => void;
   onRecords: (records: Records) => void;
@@ -33,24 +36,40 @@ export function ConvexBridge({
   onRegisterHandlers: (handlers: ConvexSyncHandlers | null) => void;
 }) {
   const today = getTodayKey();
+  const remoteLessons = useQuery(convexApi.lessons.list, {});
   const remoteQuestions = useQuery(convexApi.questions.list, {});
   const remoteConfig = useQuery(convexApi.config.get, {});
   const remoteRecords = useQuery(convexApi.sessions.getRecords, {});
   const remoteHistory = useQuery(convexApi.sessions.listHistory, { limit: 20 });
   const remoteHintLog = useQuery(convexApi.sessions.getDailyHintLog, { date: today });
 
+  const seedLessons = useMutation(convexApi.lessons.seedIfEmpty);
+  const replaceLessons = useMutation(convexApi.lessons.replaceAll);
   const seedQuestions = useMutation(convexApi.questions.seedIfEmpty);
   const replaceQuestions = useMutation(convexApi.questions.replaceAll);
   const saveConfigMutation = useMutation(convexApi.config.save);
   const recordSessionMutation = useMutation(convexApi.sessions.recordSession);
   const saveDailyHintMutation = useMutation(convexApi.sessions.saveDailyHintLog);
 
-  const seededRef = useRef(false);
+  const seededLessonsRef = useRef(false);
+  const seededQuestionsRef = useRef(false);
+
+  useEffect(() => {
+    if (remoteLessons === undefined) return;
+    if (remoteLessons.length === 0 && !seededLessonsRef.current) {
+      seededLessonsRef.current = true;
+      void seedLessons({ lessons: defaultLessons });
+      return;
+    }
+    if (remoteLessons.length > 0) {
+      onLessons(remoteLessons);
+    }
+  }, [remoteLessons, onLessons, seedLessons]);
 
   useEffect(() => {
     if (remoteQuestions === undefined) return;
-    if (remoteQuestions.length === 0 && !seededRef.current) {
-      seededRef.current = true;
+    if (remoteQuestions.length === 0 && !seededQuestionsRef.current) {
+      seededQuestionsRef.current = true;
       void seedQuestions({ questions: defaultQuestions });
       return;
     }
@@ -77,6 +96,9 @@ export function ConvexBridge({
 
   useEffect(() => {
     onRegisterHandlers({
+      saveLessons: (lessons) => {
+        void replaceLessons({ lessons });
+      },
       saveQuestions: (questions) => {
         void replaceQuestions({ questions });
       },
@@ -93,6 +115,7 @@ export function ConvexBridge({
     return () => onRegisterHandlers(null);
   }, [
     onRegisterHandlers,
+    replaceLessons,
     replaceQuestions,
     saveConfigMutation,
     recordSessionMutation,

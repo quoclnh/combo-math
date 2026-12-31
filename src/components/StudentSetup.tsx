@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  BookOpen,
   ChevronDown,
   ChevronUp,
   Flame,
@@ -10,11 +11,18 @@ import {
   Target,
   Trophy,
 } from 'lucide-react';
-import type { AppConfig, Category, Difficulty, Question, Records, SessionReport } from '../types';
-import { categoryDescriptions, categoryLabels, difficultyLabels } from '../data/defaultQuestions';
+import type { AppConfig, Category, Difficulty, Lesson, Question, Records, SessionReport } from '../types';
+import {
+  categoryDescriptions,
+  categoryLabels,
+  difficultyLabels,
+  formatLessonLabel,
+} from '../data/defaultQuestions';
+import { filterQuestionsForSession, getActiveLessons } from '../logic/lessonFilter';
 
 type StudentSetupProps = {
   config: AppConfig;
+  lessons: Lesson[];
   difficulty: Difficulty;
   setDifficulty: (value: Difficulty) => void;
   orderedCategories: Category[];
@@ -36,6 +44,7 @@ const difficultyTone: Record<Difficulty, { border: string; activeBg: string; dot
 
 export function StudentSetup({
   config,
+  lessons,
   difficulty,
   setDifficulty,
   orderedCategories,
@@ -50,9 +59,8 @@ export function StudentSetup({
 }: StudentSetupProps) {
   const [showRules, setShowRules] = useState(false);
 
-  const pool = config.lesson.onlyLessonQuestions
-    ? questions.filter((q) => q.inLesson !== false)
-    : questions;
+  const activeLessons = getActiveLessons(config, lessons);
+  const pool = filterQuestionsForSession(questions, config, lessons);
 
   const getCategoryCount = (cat: Category) => {
     const exact = pool.filter((q) => q.category === cat && q.difficulty === difficulty).length;
@@ -74,6 +82,21 @@ export function StudentSetup({
           <h1 className="mt-1 text-3xl font-black tracking-tight text-[#3b3532] sm:text-4xl">
             {config.lesson.sessionTitle}
           </h1>
+
+          {/* Active textbook lesson(s) badge */}
+          {activeLessons.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              {activeLessons.map((lesson) => (
+                <span
+                  key={lesson.id}
+                  className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#dfc3a4] bg-[#fffaf0] px-3 py-1 text-xs font-extrabold text-[#6b4f35]"
+                >
+                  <BookOpen size={13} className="text-[#5c4bc4]" />
+                  {formatLessonLabel(lesson)}
+                </span>
+              ))}
+            </div>
+          )}
 
           {/* Compact Personal Records Strip */}
           <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
