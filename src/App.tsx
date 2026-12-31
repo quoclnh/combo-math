@@ -181,13 +181,11 @@ function App() {
   const startSession = () => {
     const pool = filterQuestionsForSession(questions, config, lessons);
 
-    const sessionQuestions = orderedCategories.flatMap((category) => {
-      const exact = pool
+    const sessionQuestions = orderedCategories.flatMap((category) =>
+      pool
         .filter((q) => q.category === category && q.difficulty === difficulty)
-        .slice(0, questionsPerCategory);
-      if (exact.length > 0) return exact;
-      return pool.filter((q) => q.category === category).slice(0, questionsPerCategory);
-    });
+        .slice(0, questionsPerCategory)
+    );
 
     if (sessionQuestions.length === 0) return;
 

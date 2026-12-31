@@ -63,9 +63,7 @@ export function StudentSetup({
 
   const getCategoryCount = (cat: Category) => {
     const exact = pool.filter((q) => q.category === cat && q.difficulty === difficulty).length;
-    if (exact > 0) return Math.min(questionsPerCategory, exact);
-    const anyDiff = pool.filter((q) => q.category === cat).length;
-    return Math.min(questionsPerCategory, anyDiff);
+    return Math.min(questionsPerCategory, exact);
   };
 
   const totalPlanned = orderedCategories.reduce((sum, cat) => sum + getCategoryCount(cat), 0);
