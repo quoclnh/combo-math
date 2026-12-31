@@ -263,10 +263,43 @@ button {
   animation: popIn 0.25s cubic-bezier(0.2, 0.85, 0.3, 1.1) both;
 }
 
+.question-in {
+  animation: questionIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.celebrate-bounce {
+  animation: celebrateBounce 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+
+.shake-gentle {
+  animation: shakeGentle 0.36s ease-in-out both;
+}
+
+.stat-pop {
+  animation: statPop 0.32s cubic-bezier(0.2, 1.1, 0.35, 1.3) both;
+}
+
+.score-float {
+  animation: scoreFloat 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.trophy-float {
+  animation: trophyFloat 3.2s ease-in-out infinite;
+}
+
+.link-fade {
+  animation: linkFade 0.22s ease-out both;
+}
+
+.stagger-1 { animation-delay: 0ms; }
+.stagger-2 { animation-delay: 45ms; }
+.stagger-3 { animation-delay: 90ms; }
+.stagger-4 { animation-delay: 135ms; }
+
 @keyframes popIn {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(4px);
+    transform: scale(0.95) translateY(6px);
   }
   to {
     opacity: 1;
@@ -274,8 +307,72 @@ button {
   }
 }
 
+@keyframes questionIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes celebrateBounce {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.06); }
+  65% { transform: scale(0.97); }
+  100% { transform: scale(1); }
+}
+
+@keyframes shakeGentle {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+@keyframes statPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+@keyframes scoreFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.85);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.08);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-30px) scale(1);
+  }
+}
+
+@keyframes trophyFloat {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-6px) rotate(3deg); }
+}
+
+@keyframes linkFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pop-in,
+  .question-in,
+  .celebrate-bounce,
+  .shake-gentle,
+  .stat-pop,
+  .score-float,
+  .trophy-float,
+  .link-fade,
   .choice-tile,
   .btn-game,
   .btn-cream,

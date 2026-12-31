@@ -42,7 +42,7 @@ export function StudentResults({ report, onPlayAgain }: StudentResultsProps) {
       <div className="mx-auto max-w-3xl space-y-6">
         {/* Hero Celebration Banner */}
         <section className="quiz-banner pop-in px-6 py-8 text-center sm:px-10">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#fff3cc] text-[#c88a19] ring-4 ring-[#f3d98b]">
+          <div className="trophy-float mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#fff3cc] text-[#c88a19] ring-4 ring-[#f3d98b]">
             <Trophy size={34} />
           </div>
           <p className="mt-3 font-game text-sm font-extrabold text-[#7d6854]">

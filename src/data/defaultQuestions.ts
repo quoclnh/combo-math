@@ -16,14 +16,6 @@ export const categoryLabels: Record<Category, string> = {
   sorting: 'Sắp xếp số',
 };
 
-export const categoryDescriptions: Record<Category, string> = {
-  'multiple-choice': 'Chọn 1 đáp án đúng',
-  'true-false': 'Chọn Đúng hoặc Sai',
-  missing: 'Gõ số hoặc từ còn thiếu',
-  matching: 'Chạm từng cặp tương ứng',
-  sorting: 'Chạm thẻ theo đúng thứ tự',
-};
-
 export const difficultyLabels: Record<Difficulty, string> = {
   easy: 'Dễ',
   medium: 'Vừa',

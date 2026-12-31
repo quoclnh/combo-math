@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import type { AppConfig, Category, Difficulty, Lesson, Question, Records, SessionReport } from '../types';
 import {
-  categoryDescriptions,
   categoryLabels,
   difficultyLabels,
   formatLessonLabel,
@@ -114,9 +113,6 @@ export function StudentSetup({
           <div>
             <div className="mb-3 flex items-baseline justify-between">
               <h2 className="text-lg font-black text-[#3b3532]">Chọn độ khó</h2>
-              <span className="text-xs font-bold text-[#786d64]">
-                Điểm gốc: {config.scoring.basePoints}đ
-              </span>
             </div>
             <div className="grid grid-cols-3 gap-3">
               {(['easy', 'medium', 'hard'] as Difficulty[]).map((level) => {
@@ -142,7 +138,7 @@ export function StudentSetup({
                       </span>
                     </div>
                     <p className="mt-1 text-xs font-bold text-[#786d64]">
-                      ×{mult} · {baseEarned} điểm/câu
+                      {baseEarned} điểm/câu
                     </p>
                   </button>
                 );
@@ -189,9 +185,6 @@ export function StudentSetup({
                     <div className="min-w-0 flex-1">
                       <p className="font-game text-sm font-extrabold text-[#3b3532]">
                         {categoryLabels[category]}
-                      </p>
-                      <p className="truncate text-xs text-[#786d64]">
-                        {categoryDescriptions[category]}
                       </p>
                     </div>
                     <span className="rounded-full bg-[#f7efe6] px-2.5 py-1 text-xs font-extrabold text-[#6c5f55]">

@@ -100,10 +100,16 @@ export function StudentPlay({
           {/* Center Progress + Compact Score/Streak */}
           <div className="flex flex-1 flex-col items-center gap-1.5 px-2">
             <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-extrabold sm:gap-3">
-              <span className="rounded-full bg-[#fffdf4] px-3 py-1 text-[#5c4bc4] shadow-sm ring-1 ring-[#e4cbb0]">
+              <span
+                key={`score-${score}`}
+                className="stat-pop rounded-full bg-[#fffdf4] px-3 py-1 text-[#5c4bc4] shadow-sm ring-1 ring-[#e4cbb0]"
+              >
                 {score} điểm
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#fff5d6] px-3 py-1 text-[#b56a12] shadow-sm ring-1 ring-[#ebd195]">
+              <span
+                key={`streak-${streak}`}
+                className="stat-pop inline-flex items-center gap-1 rounded-full bg-[#fff5d6] px-3 py-1 text-[#b56a12] shadow-sm ring-1 ring-[#ebd195]"
+              >
                 <Flame size={14} fill="currentColor" />
                 Streak {streak}
                 {streak >= 2 && (
@@ -112,7 +118,12 @@ export function StudentPlay({
                   </span>
                 )}
               </span>
-              <span className="rounded-full bg-[#fffdf4] px-3 py-1 text-[#786d64] shadow-sm ring-1 ring-[#e4cbb0]">
+              <span
+                key={`mistakes-${mistakes}`}
+                className={`rounded-full bg-[#fffdf4] px-3 py-1 text-[#786d64] shadow-sm ring-1 ring-[#e4cbb0] ${
+                  mistakes > 0 ? 'stat-pop' : ''
+                }`}
+              >
                 Sai: {mistakes}
               </span>
             </div>
@@ -164,9 +175,9 @@ export function StudentPlay({
         </header>
 
         {/* Main Centered Playfield */}
-        <main className="flex flex-1 flex-col justify-center">
+        <main key={question.id} className="flex flex-1 flex-col justify-center">
           {/* Question Banner (matches attached screenshot style) */}
-          <div className="quiz-banner pop-in mx-auto w-full max-w-3xl px-6 py-6 text-center sm:px-10 sm:py-8">
+          <div className="quiz-banner question-in mx-auto w-full max-w-3xl px-6 py-6 text-center sm:px-10 sm:py-8">
             <p className="font-game text-sm font-extrabold text-[#7d6854]">
               Câu {playIndex + 1} · {categoryLabels[question.category]} · {difficultyLabels[difficulty]}
             </p>
@@ -202,17 +213,18 @@ export function StudentPlay({
                   const tileTone = CHOICE_STYLES[idx % CHOICE_STYLES.length];
                   let stateClass = tileTone;
                   if (playState.submitted) {
-                    if (isSelected && playState.correct) stateClass = 'choice-correct';
-                    else if (isSelected && !playState.correct) stateClass = 'choice-wrong';
+                    if (isSelected && playState.correct) stateClass = 'choice-correct celebrate-bounce';
+                    else if (isSelected && !playState.correct) stateClass = 'choice-wrong shake-gentle';
                     else stateClass = `${tileTone} choice-dim`;
                   }
+                  const staggerClass = `stagger-${(idx % 4) + 1}`;
                   return (
                     <button
                       key={`${option}-${idx}`}
                       type="button"
                       disabled={playState.submitted}
                       onClick={() => handleInstantChoice(option)}
-                      className={`choice-tile ${stateClass} flex min-h-[86px] items-center justify-center px-6 py-4 text-center sm:min-h-[104px]`}
+                      className={`choice-tile ${stateClass} ${!playState.submitted ? `pop-in ${staggerClass}` : ''} flex min-h-[86px] items-center justify-center px-6 py-4 text-center sm:min-h-[104px]`}
                     >
                       <span className="font-game text-xl font-black text-[#3b3532] sm:text-2xl">
                         {option}
@@ -231,17 +243,18 @@ export function StudentPlay({
                     const tileTone = idx === 0 ? 'choice-green' : 'choice-coral';
                     let stateClass = tileTone;
                     if (playState.submitted) {
-                      if (isSelected && playState.correct) stateClass = 'choice-correct';
-                      else if (isSelected && !playState.correct) stateClass = 'choice-wrong';
+                      if (isSelected && playState.correct) stateClass = 'choice-correct celebrate-bounce';
+                      else if (isSelected && !playState.correct) stateClass = 'choice-wrong shake-gentle';
                       else stateClass = `${tileTone} choice-dim`;
                     }
+                    const staggerClass = `stagger-${(idx % 2) + 1}`;
                     return (
                       <button
                         key={option}
                         type="button"
                         disabled={playState.submitted}
                         onClick={() => handleInstantChoice(option)}
-                        className={`choice-tile ${stateClass} flex min-h-[108px] items-center justify-center px-6 py-5`}
+                        className={`choice-tile ${stateClass} ${!playState.submitted ? `pop-in ${staggerClass}` : ''} flex min-h-[108px] items-center justify-center px-6 py-5`}
                       >
                         <span className="font-game text-2xl font-black text-[#3b3532] sm:text-3xl">
                           {option}
@@ -292,13 +305,21 @@ export function StudentPlay({
           </div>
 
           {/* Feedback + Action Bar */}
-          <div className="mx-auto mt-7 w-full max-w-3xl">
+          <div className="relative mx-auto mt-7 w-full max-w-3xl">
+            {playState.submitted && playState.correct && playState.firstAttempt && playState.pointsDelta > 0 && (
+              <span
+                aria-hidden="true"
+                className="score-float pointer-events-none absolute -top-6 right-6 z-20 rounded-full bg-[#4fb455] px-3 py-1 font-game text-base font-black text-white shadow-md"
+              >
+                +{playState.pointsDelta}
+              </span>
+            )}
             {playState.submitted && (
               <div
-                className={`pop-in mb-4 flex items-center gap-4 rounded-2xl border-[3px] px-5 py-4 ${
+                className={`mb-4 flex items-center gap-4 rounded-2xl border-[3px] px-5 py-4 ${
                   playState.correct
-                    ? 'border-[#4fb455] bg-[#eefbf0] text-[#286832]'
-                    : 'border-[#db7474] bg-[#fff1f2] text-[#9b3540]'
+                    ? 'celebrate-bounce border-[#4fb455] bg-[#eefbf0] text-[#286832]'
+                    : 'shake-gentle border-[#db7474] bg-[#fff1f2] text-[#9b3540]'
                 }`}
               >
                 <span
@@ -429,7 +450,7 @@ function SortingBoard({
               type="button"
               disabled={submitted}
               onClick={() => onChange(selectedItems.filter((_, i) => i !== idx))}
-              className={`choice-tile ${styleClass} px-6 py-3.5 font-game text-xl font-black text-[#3b3532]`}
+              className={`choice-tile pop-in ${styleClass} px-6 py-3.5 font-game text-xl font-black text-[#3b3532]`}
             >
               {item}
             </button>
@@ -616,7 +637,7 @@ function MatchingBoard({
           {lines.map((line) => {
             const d = buildCurvePath(line);
             return (
-              <g key={line.id}>
+              <g key={line.id} className="link-fade">
                 <path
                   d={d}
                   fill="none"
