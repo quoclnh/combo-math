@@ -25,6 +25,11 @@ export const convexApi = {
     replaceAll: makeFunctionReference<'mutation', { questions: Question[] }, { count: number }>(
       'questions:replaceAll'
     ),
+    backfillLessonIds: makeFunctionReference<
+      'mutation',
+      { mapping: { id: string; lessonId: string }[] },
+      { updated: number }
+    >('questions:backfillLessonIds'),
     seedIfEmpty: makeFunctionReference<
       'mutation',
       { questions: Question[] },

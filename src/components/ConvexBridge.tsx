@@ -46,6 +46,7 @@ export function ConvexBridge({
   const seedLessons = useMutation(convexApi.lessons.seedIfEmpty);
   const replaceLessons = useMutation(convexApi.lessons.replaceAll);
   const seedQuestions = useMutation(convexApi.questions.seedIfEmpty);
+  const backfillLessonIds = useMutation(convexApi.questions.backfillLessonIds);
   const replaceQuestions = useMutation(convexApi.questions.replaceAll);
   const saveConfigMutation = useMutation(convexApi.config.save);
   const recordSessionMutation = useMutation(convexApi.sessions.recordSession);
@@ -53,6 +54,7 @@ export function ConvexBridge({
 
   const seededLessonsRef = useRef(false);
   const seededQuestionsRef = useRef(false);
+  const backfilledRef = useRef(false);
 
   useEffect(() => {
     if (remoteLessons === undefined) return;
@@ -74,9 +76,16 @@ export function ConvexBridge({
       return;
     }
     if (remoteQuestions.length > 0) {
+      if (!backfilledRef.current && remoteQuestions.some((q) => !q.lessonId)) {
+        backfilledRef.current = true;
+        const mapping = defaultQuestions
+          .filter((q): q is Question & { lessonId: string } => Boolean(q.lessonId))
+          .map((q) => ({ id: q.id, lessonId: q.lessonId }));
+        void backfillLessonIds({ mapping });
+      }
       onQuestions(remoteQuestions);
     }
-  }, [remoteQuestions, onQuestions, seedQuestions]);
+  }, [remoteQuestions, onQuestions, seedQuestions, backfillLessonIds]);
 
   useEffect(() => {
     if (remoteConfig) onConfig(remoteConfig);

@@ -30,6 +30,7 @@ import {
   saveRecords,
 } from './logic/storage';
 import { ConvexBridge, type ConvexSyncHandlers } from './components/ConvexBridge';
+import { ConvexErrorBoundary } from './components/ConvexErrorBoundary';
 import { StudentSetup } from './components/StudentSetup';
 import { StudentPlay, type PlayQuestionState } from './components/StudentPlay';
 import { StudentResults } from './components/StudentResults';
@@ -124,15 +125,17 @@ function App() {
   );
 
   const bridge = isConvexConfigured ? (
-    <ConvexBridge
-      onLessons={setLessons}
-      onQuestions={setQuestions}
-      onConfig={setConfig}
-      onRecords={setRecords}
-      onHistory={setHistory}
-      onHintLog={setHintLog}
-      onRegisterHandlers={registerConvexHandlers}
-    />
+    <ConvexErrorBoundary>
+      <ConvexBridge
+        onLessons={setLessons}
+        onQuestions={setQuestions}
+        onConfig={setConfig}
+        onRecords={setRecords}
+        onHistory={setHistory}
+        onHintLog={setHintLog}
+        onRegisterHandlers={registerConvexHandlers}
+      />
+    </ConvexErrorBoundary>
   ) : null;
 
   useEffect(() => {

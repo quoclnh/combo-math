@@ -96,6 +96,31 @@ export const replaceAll = mutation({
   },
 });
 
+export const backfillLessonIds = mutation({
+  args: {
+    mapping: v.array(
+      v.object({
+        id: v.string(),
+        lessonId: v.string(),
+      })
+    ),
+  },
+  handler: async (ctx, args) => {
+    let updated = 0;
+    for (const item of args.mapping) {
+      const doc = await ctx.db
+        .query('questions')
+        .withIndex('by_questionId', (q) => q.eq('questionId', item.id))
+        .unique();
+      if (doc && !doc.lessonId) {
+        await ctx.db.patch('questions', doc._id, { lessonId: item.lessonId });
+        updated += 1;
+      }
+    }
+    return { updated };
+  },
+});
+
 export const seedIfEmpty = mutation({
   args: {
     questions: v.array(questionInputValidator),
