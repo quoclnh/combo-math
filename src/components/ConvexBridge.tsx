@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import type { AppConfig, DailyHintLog, Lesson, Question, Records, SessionReport } from '../types';
-import { defaultLessons, defaultQuestions } from '../data/defaultQuestions';
+import { defaultLessons } from '../data/defaultQuestions';
 import { convexApi } from '../logic/convexApi';
 import { getTodayKey } from '../logic/hints';
 
@@ -15,7 +15,7 @@ export type ConvexSyncHandlers = {
 
 /**
  * Headless component mounted only when ConvexProvider is active (VITE_CONVEX_URL set).
- * Hydrates React state from Convex real-time queries, seeds default lessons & questions if empty,
+ * Hydrates React state directly from Convex real-time queries (never seeds example questions)
  * and registers mutation callbacks so user actions persist to Convex.
  */
 export function ConvexBridge({
@@ -45,16 +45,12 @@ export function ConvexBridge({
 
   const seedLessons = useMutation(convexApi.lessons.seedIfEmpty);
   const replaceLessons = useMutation(convexApi.lessons.replaceAll);
-  const seedQuestions = useMutation(convexApi.questions.seedIfEmpty);
-  const backfillLessonIds = useMutation(convexApi.questions.backfillLessonIds);
   const replaceQuestions = useMutation(convexApi.questions.replaceAll);
   const saveConfigMutation = useMutation(convexApi.config.save);
   const recordSessionMutation = useMutation(convexApi.sessions.recordSession);
   const saveDailyHintMutation = useMutation(convexApi.sessions.saveDailyHintLog);
 
   const seededLessonsRef = useRef(false);
-  const seededQuestionsRef = useRef(false);
-  const backfilledRef = useRef(false);
 
   useEffect(() => {
     if (remoteLessons === undefined) return;
@@ -70,22 +66,8 @@ export function ConvexBridge({
 
   useEffect(() => {
     if (remoteQuestions === undefined) return;
-    if (remoteQuestions.length === 0 && !seededQuestionsRef.current) {
-      seededQuestionsRef.current = true;
-      void seedQuestions({ questions: defaultQuestions });
-      return;
-    }
-    if (remoteQuestions.length > 0) {
-      if (!backfilledRef.current && remoteQuestions.some((q) => !q.lessonId)) {
-        backfilledRef.current = true;
-        const mapping = defaultQuestions
-          .filter((q): q is Question & { lessonId: string } => Boolean(q.lessonId))
-          .map((q) => ({ id: q.id, lessonId: q.lessonId }));
-        void backfillLessonIds({ mapping });
-      }
-      onQuestions(remoteQuestions);
-    }
-  }, [remoteQuestions, onQuestions, seedQuestions, backfillLessonIds]);
+    onQuestions(remoteQuestions);
+  }, [remoteQuestions, onQuestions]);
 
   useEffect(() => {
     if (remoteConfig) onConfig(remoteConfig);
