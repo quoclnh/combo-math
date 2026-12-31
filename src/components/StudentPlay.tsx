@@ -106,18 +106,7 @@ export function StudentPlay({
               >
                 {score} điểm
               </span>
-              <span
-                key={`streak-${streak}`}
-                className="stat-pop inline-flex items-center gap-1 rounded-full bg-[#fff5d6] px-3 py-1 text-[#b56a12] shadow-sm ring-1 ring-[#ebd195]"
-              >
-                <Flame size={14} fill="currentColor" />
-                Streak {streak}
-                {streak >= 2 && (
-                  <span className="text-[#8e520a]">
-                    (×{getStreakMultiplier(streak, scoringConfig)})
-                  </span>
-                )}
-              </span>
+              <StreakBadge streak={streak} multiplier={getStreakMultiplier(streak, scoringConfig)} />
               <span
                 key={`mistakes-${mistakes}`}
                 className={`rounded-full bg-[#fffdf4] px-3 py-1 text-[#786d64] shadow-sm ring-1 ring-[#e4cbb0] ${
@@ -780,5 +769,84 @@ function MatchingBoard({
         </div>
       </div>
     </div>
+  );
+}
+
+function StreakBadge({ streak, multiplier }: { streak: number; multiplier: number }) {
+  // Visual fire tier driven by hệ số streak (multiplier)
+  const tier =
+    multiplier >= 2
+      ? 5
+      : multiplier >= 1.8
+      ? 4
+      : multiplier >= 1.6
+      ? 3
+      : multiplier >= 1.4
+      ? 2
+      : multiplier >= 1.2
+      ? 1
+      : 0;
+
+  const pillClass =
+    tier === 5
+      ? 'streak-glow-5'
+      : tier === 4
+      ? 'streak-glow-4'
+      : tier === 3
+      ? 'streak-glow-3'
+      : tier === 2
+      ? 'streak-glow-2'
+      : tier === 1
+      ? 'streak-glow-1'
+      : 'bg-[#fff5d6] text-[#b56a12] shadow-sm ring-1 ring-[#ebd195]';
+
+  const flameClass =
+    tier >= 4
+      ? 'flame-flicker-lg'
+      : tier >= 2
+      ? 'flame-flicker-md'
+      : tier === 1
+      ? 'flame-flicker-sm'
+      : '';
+
+  const flameSize = tier >= 5 ? 18 : tier >= 3 ? 17 : tier >= 1 ? 15 : 14;
+  const flameCount = tier >= 5 ? 3 : tier >= 4 ? 2 : 1;
+
+  return (
+    <span
+      key={`streak-${streak}`}
+      title={`Hệ số streak hiện tại: ×${multiplier}`}
+      className={`stat-pop inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 transition-all duration-300 ${pillClass}`}
+    >
+      <span className="inline-flex items-center -space-x-1">
+        {Array.from({ length: flameCount }).map((_, idx) => (
+          <Flame
+            key={idx}
+            size={flameSize}
+            fill="currentColor"
+            className={`${flameClass} ${
+              tier >= 3
+                ? idx === 1
+                  ? 'text-[#fff59d]'
+                  : 'text-[#ffe082]'
+                : tier >= 1
+                ? 'text-[#ea6c15]'
+                : 'text-[#d98a2b]'
+            }`}
+            style={idx > 0 ? { animationDelay: `${idx * 120}ms` } : undefined}
+          />
+        ))}
+      </span>
+      <span className="font-game font-black">Streak {streak}</span>
+      {tier >= 1 && (
+        <span
+          className={`rounded-full px-1.5 py-0.5 text-[11px] font-black leading-none ${
+            tier >= 3 ? 'bg-black/20 text-[#fffdf4]' : 'bg-[#ea6c15]/15 text-[#7c3005]'
+          }`}
+        >
+          ×{multiplier}
+        </span>
+      )}
+    </span>
   );
 }

@@ -280,7 +280,7 @@ button {
 }
 
 .score-float {
-  animation: scoreFloat 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: scoreFloat 2.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .trophy-float {
@@ -289,6 +289,61 @@ button {
 
 .link-fade {
   animation: linkFade 0.22s ease-out both;
+}
+
+/* Escalating fire streak animations scaled by hệ số streak (multiplier) */
+.flame-flicker-sm {
+  transform-origin: bottom center;
+  animation: flameFlicker 1.1s ease-in-out infinite;
+}
+
+.flame-flicker-md {
+  transform-origin: bottom center;
+  animation: flameFlicker 0.72s ease-in-out infinite;
+}
+
+.flame-flicker-lg {
+  transform-origin: bottom center;
+  animation: flameBlaze 0.52s ease-in-out infinite;
+}
+
+.streak-glow-1 {
+  background: linear-gradient(135deg, #fff3cc, #ffe1a3);
+  color: #a8560b;
+  box-shadow: 0 0 0 1.5px #e6aa4d, 0 0 10px rgba(245, 162, 39, 0.35);
+}
+
+.streak-glow-2 {
+  background: linear-gradient(135deg, #ffe2a8, #ffb35c);
+  color: #7c3005;
+  box-shadow: 0 0 0 2px #ee8329, 0 0 14px rgba(238, 131, 41, 0.5);
+  animation: streakPulseWarm 1.4s ease-in-out infinite;
+}
+
+.streak-glow-3 {
+  background: linear-gradient(135deg, #ffba52, #ff6b35);
+  color: #fffdf4;
+  text-shadow: 0 1px 2px rgba(120, 26, 5, 0.35);
+  box-shadow: 0 0 0 2px #d94a1f, 0 0 18px rgba(255, 107, 53, 0.65);
+  animation: streakPulseHot 1s ease-in-out infinite;
+}
+
+.streak-glow-4 {
+  background: linear-gradient(135deg, #ff7a2f, #e53935, #ff9800);
+  background-size: 200% 200%;
+  color: #fffdf4;
+  text-shadow: 0 1px 2px rgba(95, 12, 12, 0.45);
+  box-shadow: 0 0 0 2px #b71c1c, 0 0 22px rgba(255, 87, 34, 0.8);
+  animation: streakGradient 1.6s ease infinite, streakPulseHot 0.78s ease-in-out infinite;
+}
+
+.streak-glow-5 {
+  background: linear-gradient(110deg, #ffb300, #ff4d1c, #ffd54f, #ff6d00);
+  background-size: 240% 240%;
+  color: #fffdf4;
+  text-shadow: 0 1px 3px rgba(90, 20, 0, 0.55);
+  box-shadow: 0 0 0 2.5px #fff3a1, 0 0 28px rgba(255, 111, 0, 0.9);
+  animation: streakGradient 1.1s ease infinite, streakPulseLegend 0.65s ease-in-out infinite;
 }
 
 .stagger-1 { animation-delay: 0ms; }
@@ -342,15 +397,23 @@ button {
 @keyframes scoreFloat {
   0% {
     opacity: 0;
-    transform: translateY(8px) scale(0.85);
+    transform: translateY(10px) scale(0.85);
   }
-  20% {
+  12% {
     opacity: 1;
-    transform: translateY(-4px) scale(1.08);
+    transform: translateY(-6px) scale(1.12);
+  }
+  24% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-20px) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translateY(-30px) scale(1);
+    transform: translateY(-34px) scale(0.96);
   }
 }
 
@@ -364,6 +427,38 @@ button {
   to { opacity: 1; }
 }
 
+@keyframes flameFlicker {
+  0%, 100% { transform: scale(1) rotate(-3deg); }
+  50% { transform: scale(1.16) rotate(4deg); }
+}
+
+@keyframes flameBlaze {
+  0%, 100% { transform: scale(1.05) rotate(-6deg) translateY(0); }
+  35% { transform: scale(1.24) rotate(6deg) translateY(-1px); }
+  70% { transform: scale(1.12) rotate(-3deg) translateY(0); }
+}
+
+@keyframes streakPulseWarm {
+  0%, 100% { box-shadow: 0 0 0 2px #ee8329, 0 0 10px rgba(238, 131, 41, 0.4); }
+  50% { box-shadow: 0 0 0 2px #ee8329, 0 0 18px rgba(238, 131, 41, 0.72); }
+}
+
+@keyframes streakPulseHot {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 2px #d94a1f, 0 0 14px rgba(255, 107, 53, 0.55); }
+  50% { transform: scale(1.05); box-shadow: 0 0 0 2px #ffdf80, 0 0 24px rgba(255, 87, 34, 0.85); }
+}
+
+@keyframes streakPulseLegend {
+  0%, 100% { transform: scale(1.02); box-shadow: 0 0 0 2px #fff3a1, 0 0 20px rgba(255, 111, 0, 0.78); }
+  50% { transform: scale(1.09); box-shadow: 0 0 0 3px #ffffff, 0 0 32px rgba(255, 193, 7, 0.95); }
+}
+
+@keyframes streakGradient {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pop-in,
   .question-in,
@@ -373,6 +468,13 @@ button {
   .score-float,
   .trophy-float,
   .link-fade,
+  .flame-flicker-sm,
+  .flame-flicker-md,
+  .flame-flicker-lg,
+  .streak-glow-2,
+  .streak-glow-3,
+  .streak-glow-4,
+  .streak-glow-5,
   .choice-tile,
   .btn-game,
   .btn-cream,
