@@ -160,7 +160,10 @@ export function StudentSetup({
                   onChange={(e) => setQuestionsPerCategory(Number(e.target.value))}
                   className="rounded-xl border-2 border-[#dfc7ad] bg-white px-3 py-1.5 font-game text-sm font-extrabold text-[#3b3532] outline-none focus:border-[#5c4bc4]"
                 >
-                  {[1, 2, 3, 4, 5].map((n) => (
+                  {Array.from(
+                    { length: Math.max(5, config.lesson.questionsPerCategory, questionsPerCategory) },
+                    (_, idx) => idx + 1
+                  ).map((n) => (
                     <option key={n} value={n}>
                       {n} câu
                     </option>

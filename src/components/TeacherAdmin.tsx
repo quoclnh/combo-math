@@ -1246,35 +1246,71 @@ function SettingsPanel({
     setConfig((prev) => ({
       ...prev,
       scoring: draft.scoring,
+      lesson: {
+        ...prev.lesson,
+        questionsPerCategory: draft.lesson.questionsPerCategory,
+      },
     }));
     onSaved();
   };
 
   const handleReset = () => {
     const nextScoring = defaultConfig.scoring;
-    setDraft((prev) => ({ ...prev, scoring: nextScoring }));
-    setConfig((prev) => ({ ...prev, scoring: nextScoring }));
+    const nextCount = defaultConfig.lesson.questionsPerCategory;
+    setDraft((prev) => ({
+      ...prev,
+      scoring: nextScoring,
+      lesson: { ...prev.lesson, questionsPerCategory: nextCount },
+    }));
+    setConfig((prev) => ({
+      ...prev,
+      scoring: nextScoring,
+      lesson: { ...prev.lesson, questionsPerCategory: nextCount },
+    }));
     onSaved();
   };
 
   return (
     <div className="space-y-6 rounded-2xl border border-[#e5dbd0] bg-white p-5 shadow-sm sm:p-7">
-      <div>
-        <label className="mb-1.5 block text-sm font-bold text-[#4a4038]">
-          Điểm cơ bản (mỗi câu đúng)
-        </label>
-        <input
-          type="number"
-          min={1}
-          value={draft.scoring.basePoints}
-          onChange={(e) =>
-            setDraft({
-              ...draft,
-              scoring: { ...draft.scoring, basePoints: Math.max(1, Number(e.target.value) || 10) },
-            })
-          }
-          className="admin-field max-w-xs"
-        />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="mb-1.5 block text-sm font-bold text-[#4a4038]">
+            Điểm cơ bản (mỗi câu đúng)
+          </label>
+          <input
+            type="number"
+            min={1}
+            value={draft.scoring.basePoints}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                scoring: { ...draft.scoring, basePoints: Math.max(1, Number(e.target.value) || 10) },
+              })
+            }
+            className="admin-field"
+          />
+        </div>
+        <div>
+          <label className="mb-1.5 block text-sm font-bold text-[#4a4038]">
+            Số câu mặc định mỗi dạng bài
+          </label>
+          <input
+            type="number"
+            min={1}
+            max={10}
+            value={draft.lesson.questionsPerCategory}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                lesson: {
+                  ...draft.lesson,
+                  questionsPerCategory: Math.min(10, Math.max(1, Number(e.target.value) || 1)),
+                },
+              })
+            }
+            className="admin-field"
+          />
+        </div>
       </div>
 
       {/* Difficulty Multipliers */}

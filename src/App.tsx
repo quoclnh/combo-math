@@ -75,6 +75,14 @@ function App() {
     () => loadConfig().lesson.questionsPerCategory
   );
 
+  // Sync default question count per category when config loads/changes from Convex
+  useEffect(() => {
+    const nextDefault = config.lesson.questionsPerCategory;
+    if (typeof nextDefault === 'number' && nextDefault >= 1) {
+      setQuestionsPerCategory(nextDefault);
+    }
+  }, [config.lesson.questionsPerCategory]);
+
   const [playQuestions, setPlayQuestions] = useState<Question[]>([]);
   const [playIndex, setPlayIndex] = useState(0);
   const [playState, setPlayState] = useState<PlayQuestionState | null>(null);
