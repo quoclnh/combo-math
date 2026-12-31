@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -473,6 +473,17 @@ const PAIR_BADGE_COLORS = [
   'bg-[#8f7ce0] text-white',
 ];
 
+const PAIR_LINE_COLORS = ['#49a9c7', '#d85c5c', '#4ca952', '#c8a82e', '#7661cf'];
+
+type LinkLine = {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: string;
+};
+
 function MatchingBoard({
   pairs,
   matched,
@@ -485,13 +496,101 @@ function MatchingBoard({
   onChange: (matched: Record<string, string>) => void;
 }) {
   const [activeLeft, setActiveLeft] = useState<string | null>(null);
-  const sortedRights = [...pairs].sort((a, b) => a.right.localeCompare(b.right, 'vi'));
-  const leftKeys = pairs.map((p) => p.left);
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
+  const [lines, setLines] = useState<LinkLine[]>([]);
+  const [previewLine, setPreviewLine] = useState<LinkLine | null>(null);
 
-  const getPairNumber = (left: string) => {
-    const matchedLefts = leftKeys.filter((k) => Boolean(matched[k]));
-    const idx = matchedLefts.indexOf(left);
-    return idx >= 0 ? idx + 1 : null;
+  const containerRef = useRef<HTMLDivElement>(null);
+  const leftRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const rightRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const sortedRights = useMemo(
+    () => [...pairs].sort((a, b) => a.right.localeCompare(b.right, 'vi')),
+    [pairs]
+  );
+  const leftKeys = useMemo(() => pairs.map((p) => p.left), [pairs]);
+
+  const getPairNumber = useCallback(
+    (left: string) => {
+      const matchedLefts = leftKeys.filter((k) => Boolean(matched[k]));
+      const idx = matchedLefts.indexOf(left);
+      return idx >= 0 ? idx + 1 : null;
+    },
+    [leftKeys, matched]
+  );
+
+  const recomputeLines = useCallback(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const cRect = container.getBoundingClientRect();
+
+    const nextLines: LinkLine[] = [];
+    leftKeys.forEach((left) => {
+      const right = matched[left];
+      if (!right) return;
+      const leftEl = leftRefs.current[left];
+      const rightEl = rightRefs.current[right];
+      if (!leftEl || !rightEl) return;
+
+      const lRect = leftEl.getBoundingClientRect();
+      const rRect = rightEl.getBoundingClientRect();
+      const pairNum = getPairNumber(left) ?? 1;
+      const color = PAIR_LINE_COLORS[(pairNum - 1) % PAIR_LINE_COLORS.length];
+
+      nextLines.push({
+        id: `${left}->${right}`,
+        x1: lRect.right - cRect.left,
+        y1: lRect.top + lRect.height / 2 - cRect.top,
+        x2: rRect.left - cRect.left,
+        y2: rRect.top + rRect.height / 2 - cRect.top,
+        color,
+      });
+    });
+
+    setLines(nextLines);
+  }, [getPairNumber, leftKeys, matched]);
+
+  useLayoutEffect(() => {
+    recomputeLines();
+  }, [recomputeLines, pairs, sortedRights, submitted]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver(() => recomputeLines());
+    observer.observe(container);
+    window.addEventListener('resize', recomputeLines);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', recomputeLines);
+    };
+  }, [recomputeLines]);
+
+  useEffect(() => {
+    if (!activeLeft || !pointer || submitted || !containerRef.current) {
+      setPreviewLine(null);
+      return;
+    }
+    const leftEl = leftRefs.current[activeLeft];
+    if (!leftEl) {
+      setPreviewLine(null);
+      return;
+    }
+    const cRect = containerRef.current.getBoundingClientRect();
+    const lRect = leftEl.getBoundingClientRect();
+    setPreviewLine({
+      id: 'preview',
+      x1: lRect.right - cRect.left,
+      y1: lRect.top + lRect.height / 2 - cRect.top,
+      x2: pointer.x,
+      y2: pointer.y,
+      color: '#5c4bc4',
+    });
+  }, [activeLeft, pointer, submitted]);
+
+  const buildCurvePath = (line: LinkLine) => {
+    const dx = Math.max(40, Math.abs(line.x2 - line.x1) * 0.5);
+    return `M ${line.x1} ${line.y1} C ${line.x1 + dx} ${line.y1}, ${line.x2 - dx} ${line.y2}, ${line.x2} ${line.y2}`;
   };
 
   return (
@@ -499,15 +598,94 @@ function MatchingBoard({
       <p className="text-center text-sm font-bold text-[#6e5c4c]">
         Chạm 1 thẻ bên trái, rồi chạm thẻ tương ứng bên phải để nối cặp
       </p>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
+      <div
+        ref={containerRef}
+        onPointerMove={(e) => {
+          if (!activeLeft || submitted || !containerRef.current) return;
+          const rect = containerRef.current.getBoundingClientRect();
+          setPointer({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+        }}
+        onPointerLeave={() => setPointer(null)}
+        className="relative grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-24"
+      >
+        {/* Dynamic SVG link overlay (desktop/tablet two-column layout) */}
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-30 hidden h-full w-full overflow-visible sm:block"
+        >
+          {lines.map((line) => {
+            const d = buildCurvePath(line);
+            return (
+              <g key={line.id}>
+                <path
+                  d={d}
+                  fill="none"
+                  stroke="#fffdf4"
+                  strokeWidth={9}
+                  strokeLinecap="round"
+                  opacity={0.9}
+                />
+                <path
+                  d={d}
+                  fill="none"
+                  stroke={line.color}
+                  strokeWidth={5}
+                  strokeLinecap="round"
+                />
+                <circle
+                  cx={line.x1}
+                  cy={line.y1}
+                  r={6}
+                  fill={line.color}
+                  stroke="#fffdf4"
+                  strokeWidth={2.5}
+                />
+                <circle
+                  cx={line.x2}
+                  cy={line.y2}
+                  r={6}
+                  fill={line.color}
+                  stroke="#fffdf4"
+                  strokeWidth={2.5}
+                />
+              </g>
+            );
+          })}
+
+          {previewLine && (
+            <g>
+              <path
+                d={buildCurvePath(previewLine)}
+                fill="none"
+                stroke={previewLine.color}
+                strokeWidth={4}
+                strokeDasharray="8 7"
+                strokeLinecap="round"
+                opacity={0.85}
+              />
+              <circle
+                cx={previewLine.x1}
+                cy={previewLine.y1}
+                r={6}
+                fill={previewLine.color}
+                stroke="#fffdf4"
+                strokeWidth={2.5}
+              />
+            </g>
+          )}
+        </svg>
+
         {/* Left column */}
-        <div className="space-y-3">
+        <div className="relative z-20 space-y-3">
           {pairs.map((pair) => {
             const isSelected = activeLeft === pair.left;
             const pairNum = getPairNumber(pair.left);
             return (
               <button
                 key={pair.left}
+                ref={(el) => {
+                  leftRefs.current[pair.left] = el;
+                }}
                 type="button"
                 disabled={submitted}
                 onClick={() => setActiveLeft(isSelected ? null : pair.left)}
@@ -533,13 +711,16 @@ function MatchingBoard({
         </div>
 
         {/* Right column */}
-        <div className="space-y-3">
+        <div className="relative z-20 space-y-3">
           {sortedRights.map((pair) => {
             const linkedLeft = Object.keys(matched).find((k) => matched[k] === pair.right);
             const pairNum = linkedLeft ? getPairNumber(linkedLeft) : null;
             return (
               <button
                 key={pair.right}
+                ref={(el) => {
+                  rightRefs.current[pair.right] = el;
+                }}
                 type="button"
                 disabled={submitted || (!activeLeft && !linkedLeft)}
                 onClick={() => {
@@ -551,6 +732,7 @@ function MatchingBoard({
                     next[activeLeft] = pair.right;
                     onChange(next);
                     setActiveLeft(null);
+                    setPointer(null);
                   } else if (linkedLeft) {
                     const next = { ...matched };
                     delete next[linkedLeft];
