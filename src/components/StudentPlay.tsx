@@ -34,6 +34,7 @@ type StudentPlayProps = {
   freeHintsRemaining: number;
   difficulty: Difficulty;
   scoringConfig: ScoringConfig;
+  isReviewMode?: boolean;
   update: (patch: Partial<PlayQuestionState>) => void;
   onHint: () => void;
   onSubmit: (directValue?: string) => void;
@@ -54,6 +55,7 @@ export function StudentPlay({
   freeHintsRemaining,
   difficulty,
   scoringConfig,
+  isReviewMode = false,
   update,
   onHint,
   onSubmit,
@@ -100,21 +102,29 @@ export function StudentPlay({
           {/* Center Progress + Compact Score/Streak */}
           <div className="flex flex-1 flex-col items-center gap-1.5 px-2">
             <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-extrabold sm:gap-3">
-              <span
-                key={`score-${score}`}
-                className="stat-pop rounded-full bg-[#fffdf4] px-3 py-1 text-[#5c4bc4] shadow-sm ring-1 ring-[#e4cbb0]"
-              >
-                {score} điểm
-              </span>
-              <StreakBadge streak={streak} multiplier={getStreakMultiplier(streak, scoringConfig)} />
-              <span
-                key={`mistakes-${mistakes}`}
-                className={`rounded-full bg-[#fffdf4] px-3 py-1 text-[#786d64] shadow-sm ring-1 ring-[#e4cbb0] ${
-                  mistakes > 0 ? 'stat-pop' : ''
-                }`}
-              >
-                Sai: {mistakes}
-              </span>
+              {isReviewMode ? (
+                <span className="rounded-full bg-[#fff5d6] px-3.5 py-1 text-[#8e520a] shadow-sm ring-1 ring-[#ebd195]">
+                  Ôn lại câu sai · Không tính điểm, không dùng gợi ý
+                </span>
+              ) : (
+                <>
+                  <span
+                    key={`score-${score}`}
+                    className="stat-pop rounded-full bg-[#fffdf4] px-3 py-1 text-[#5c4bc4] shadow-sm ring-1 ring-[#e4cbb0]"
+                  >
+                    {score} điểm
+                  </span>
+                  <StreakBadge streak={streak} multiplier={getStreakMultiplier(streak, scoringConfig)} />
+                  <span
+                    key={`mistakes-${mistakes}`}
+                    className={`rounded-full bg-[#fffdf4] px-3 py-1 text-[#786d64] shadow-sm ring-1 ring-[#e4cbb0] ${
+                      mistakes > 0 ? 'stat-pop' : ''
+                    }`}
+                  >
+                    Sai: {mistakes}
+                  </span>
+                </>
+              )}
             </div>
             <div className="flex w-full max-w-md items-center gap-2.5">
               <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#e9cca9]">
@@ -129,38 +139,42 @@ export function StudentPlay({
             </div>
           </div>
 
-          {/* Iconic Circular Blue ? Hint Button */}
-          <div className="relative flex flex-col items-center">
-            <button
-              type="button"
-              onClick={onHint}
-              disabled={playState.submitted || playState.hintUsed}
-              title={
-                freeHintsRemaining > 0
-                  ? `Dùng gợi ý (còn ${freeHintsRemaining} lượt miễn phí hôm nay)`
-                  : `Dùng gợi ý (trừ ${scoringConfig.extraHintPenalty} điểm, câu không tính điểm)`
-              }
-              aria-label="Dùng gợi ý"
-              className="hint-orb"
-            >
-              ?
-            </button>
-            <span
-              className={`mt-1.5 rounded-full px-2 py-0.5 text-[11px] font-black shadow-sm ring-2 ring-[#fffdf4] ${
-                playState.hintUsed
-                  ? 'bg-[#6f665e] text-white'
+          {/* Iconic Circular Blue ? Hint Button (disabled/hidden during missed-question review) */}
+          {isReviewMode ? (
+            <div className="w-[52px] shrink-0" aria-hidden="true" />
+          ) : (
+            <div className="relative flex flex-col items-center">
+              <button
+                type="button"
+                onClick={onHint}
+                disabled={playState.submitted || playState.hintUsed}
+                title={
+                  freeHintsRemaining > 0
+                    ? `Dùng gợi ý (còn ${freeHintsRemaining} lượt miễn phí hôm nay)`
+                    : `Dùng gợi ý (trừ ${scoringConfig.extraHintPenalty} điểm, câu không tính điểm)`
+                }
+                aria-label="Dùng gợi ý"
+                className="hint-orb"
+              >
+                ?
+              </button>
+              <span
+                className={`mt-1.5 rounded-full px-2 py-0.5 text-[11px] font-black shadow-sm ring-2 ring-[#fffdf4] ${
+                  playState.hintUsed
+                    ? 'bg-[#6f665e] text-white'
+                    : freeHintsRemaining > 0
+                    ? 'bg-[#4fb455] text-white'
+                    : 'bg-[#d85360] text-white'
+                }`}
+              >
+                {playState.hintUsed
+                  ? 'Đã dùng'
                   : freeHintsRemaining > 0
-                  ? 'bg-[#4fb455] text-white'
-                  : 'bg-[#d85360] text-white'
-              }`}
-            >
-              {playState.hintUsed
-                ? 'Đã dùng'
-                : freeHintsRemaining > 0
-                ? `${freeHintsRemaining} free`
-                : `-${scoringConfig.extraHintPenalty}đ`}
-            </span>
-          </div>
+                  ? `${freeHintsRemaining} free`
+                  : `-${scoringConfig.extraHintPenalty}đ`}
+              </span>
+            </div>
+          )}
         </header>
 
         {/* Main Centered Playfield */}
@@ -295,7 +309,7 @@ export function StudentPlay({
 
           {/* Feedback + Action Bar */}
           <div className="relative mx-auto mt-7 w-full max-w-3xl">
-            {playState.submitted && playState.correct && playState.firstAttempt && playState.pointsDelta > 0 && (
+            {!isReviewMode && playState.submitted && playState.correct && playState.firstAttempt && playState.pointsDelta > 0 && (
               <span
                 aria-hidden="true"
                 className="score-float pointer-events-none absolute -top-6 right-6 z-20 rounded-full bg-[#4fb455] px-3 py-1 font-game text-base font-black text-white shadow-md"
@@ -331,23 +345,38 @@ export function StudentPlay({
                       : 'Chưa đúng ở lượt thử lại.'}
                   </p>
                   <p className="mt-0.5 text-sm font-semibold opacity-90">
-                    {playState.correct && playState.firstAttempt && playState.pointsDelta > 0 && (
-                      <>+{playState.pointsDelta} điểm</>
-                    )}
-                    {playState.correct && playState.firstAttempt && playState.hintType === 'paid' && (
-                      <>Câu dùng gợi ý thêm: không cộng điểm (-{scoringConfig.extraHintPenalty}đ)</>
-                    )}
-                    {playState.correct && !playState.firstAttempt && (
-                      <>Đúng ở lượt thử lại — điểm và streak không thay đổi.</>
-                    )}
-                    {!playState.correct && !playState.firstAttempt && (
+                    {isReviewMode ? (
+                      playState.correct ? (
+                        <>Ôn tập câu sai — không cộng thêm điểm.</>
+                      ) : playState.firstAttempt ? (
+                        <>Hãy suy nghĩ kỹ và thử lại lần nữa nhé!</>
+                      ) : (
+                        <>
+                          Đáp án đúng:{' '}
+                          <strong className="underline">{formatReadableAnswer(question)}</strong>
+                        </>
+                      )
+                    ) : (
                       <>
-                        Đáp án đúng:{' '}
-                        <strong className="underline">{formatReadableAnswer(question)}</strong>
+                        {playState.correct && playState.firstAttempt && playState.pointsDelta > 0 && (
+                          <>+{playState.pointsDelta} điểm</>
+                        )}
+                        {playState.correct && playState.firstAttempt && playState.hintType === 'paid' && (
+                          <>Câu dùng gợi ý thêm: không cộng điểm (-{scoringConfig.extraHintPenalty}đ)</>
+                        )}
+                        {playState.correct && !playState.firstAttempt && (
+                          <>Đúng ở lượt thử lại — điểm và streak không thay đổi.</>
+                        )}
+                        {!playState.correct && !playState.firstAttempt && (
+                          <>
+                            Đáp án đúng:{' '}
+                            <strong className="underline">{formatReadableAnswer(question)}</strong>
+                          </>
+                        )}
+                        {!playState.correct && playState.firstAttempt && (
+                          <>Streak trở về 0. Hãy suy nghĩ kỹ và thử lại nhé!</>
+                        )}
                       </>
-                    )}
-                    {!playState.correct && playState.firstAttempt && (
-                      <>Streak trở về 0. Hãy suy nghĩ kỹ và thử lại nhé!</>
                     )}
                   </p>
                 </div>

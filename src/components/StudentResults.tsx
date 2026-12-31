@@ -14,10 +14,17 @@ import { CATEGORY_ORDER, categoryLabels, difficultyLabels } from '../data/defaul
 
 type StudentResultsProps = {
   report: SessionReport;
+  missedCount: number;
+  onRetryMissed: () => void;
   onPlayAgain: () => void;
 };
 
-export function StudentResults({ report, onPlayAgain }: StudentResultsProps) {
+export function StudentResults({
+  report,
+  missedCount,
+  onRetryMissed,
+  onPlayAgain,
+}: StudentResultsProps) {
   const [showHistory, setShowHistory] = useState(false);
 
   const accuracyPct = report.totalQuestions
@@ -117,10 +124,20 @@ export function StudentResults({ report, onPlayAgain }: StudentResultsProps) {
 
           {/* Actions */}
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            {missedCount > 0 && (
+              <button
+                type="button"
+                onClick={onRetryMissed}
+                className="btn-game flex-1 py-3.5 text-base"
+              >
+                <RotateCcw size={18} />
+                Ôn lại {missedCount} câu sai
+              </button>
+            )}
             <button
               type="button"
               onClick={onPlayAgain}
-              className="btn-game flex-1 py-3.5 text-base"
+              className={`${missedCount > 0 ? 'btn-cream' : 'btn-game'} flex-1 py-3.5 text-base`}
             >
               <RotateCcw size={18} />
               Luyện vòng mới
@@ -134,6 +151,11 @@ export function StudentResults({ report, onPlayAgain }: StudentResultsProps) {
               {showHistory ? 'Ẩn chi tiết từng câu' : 'Xem lịch sử từng câu'}
             </button>
           </div>
+          {missedCount > 0 && (
+            <p className="mt-2.5 text-center text-xs font-semibold text-[#786d64]">
+              Phần ôn lại câu sai không cộng thêm điểm và không dùng gợi ý.
+            </p>
+          )}
 
           {/* Question-by-question history */}
           {showHistory && (

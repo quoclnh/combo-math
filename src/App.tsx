@@ -85,6 +85,8 @@ function App() {
   const [hintsUsed, setHintsUsed] = useState(0);
   const [sessionAnswers, setSessionAnswers] = useState<SessionAnswer[]>([]);
   const [lastReport, setLastReport] = useState<SessionReport | null>(null);
+  const [isReviewMode, setIsReviewMode] = useState(false);
+  const [missedQuestions, setMissedQuestions] = useState<Question[]>([]);
   const convexHandlersRef = useRef<ConvexSyncHandlers | null>(null);
 
   const registerConvexHandlers = useCallback((handlers: ConvexSyncHandlers | null) => {
@@ -190,6 +192,8 @@ function App() {
     if (sessionQuestions.length === 0) return;
 
     setPlayQuestions(sessionQuestions);
+    setMissedQuestions([]);
+    setIsReviewMode(false);
     setPlayIndex(0);
     setPlayState(createPlayState(sessionQuestions[0]));
     setScore(0);
@@ -201,12 +205,20 @@ function App() {
     setStudentView('play');
   };
 
+  const startMissedReview = () => {
+    if (missedQuestions.length === 0) return;
+    setIsReviewMode(true);
+    setPlayIndex(0);
+    setPlayState(createPlayState(missedQuestions[0]));
+    setStudentView('play');
+  };
+
   const updatePlayState = (patch: Partial<PlayQuestionState>) => {
     setPlayState((current) => (current ? { ...current, ...patch } : current));
   };
 
   const handleUseHint = () => {
-    if (!playState || playState.submitted || playState.hintUsed) return;
+    if (isReviewMode || !playState || playState.submitted || playState.hintUsed) return;
     const { nextLog, hintType } = consumeHint(hintLog, config.scoring);
     setHintLog(nextLog);
     convexHandlersRef.current?.saveDailyHintLog(nextLog);
@@ -233,6 +245,17 @@ function App() {
     const value = getSubmittedValue(playState, directValue);
     const isCorrect = checkQuestionAnswer(question, value);
     const isFirstAttempt = playState.firstAttempt;
+
+    // Review mode: no additional points, no streak changes, no hints, no record updates
+    if (isReviewMode) {
+      updatePlayState({
+        selected: directValue !== undefined ? directValue : playState.selected,
+        submitted: true,
+        correct: isCorrect,
+        pointsDelta: 0,
+      });
+      return;
+    }
 
     const outcome = evaluateAttemptOutcome({
       isCorrect,
@@ -309,6 +332,11 @@ function App() {
       answers: sessionAnswers,
     };
 
+    const missedIds = new Set(
+      sessionAnswers.filter((a) => !a.isCorrect).map((a) => a.questionId)
+    );
+    setMissedQuestions(playQuestions.filter((q) => missedIds.has(q.id)));
+
     setLastReport(report);
     setHistory((prev) => [report, ...prev].slice(0, 20));
     convexHandlersRef.current?.recordSession(report);
@@ -331,35 +359,50 @@ function App() {
 
   const handleNext = () => {
     if (!playState) return;
+    const activeList = isReviewMode ? missedQuestions : playQuestions;
     const nextIdx = playIndex + 1;
-    if (nextIdx >= playQuestions.length) {
-      finishSession();
+    if (nextIdx >= activeList.length) {
+      if (isReviewMode) {
+        setIsReviewMode(false);
+        setStudentView('results');
+      } else {
+        finishSession();
+      }
       return;
     }
     setPlayIndex(nextIdx);
-    setPlayState(createPlayState(playQuestions[nextIdx]));
+    setPlayState(createPlayState(activeList[nextIdx]));
   };
 
   if (studentView === 'play' && playState) {
+    const activeList = isReviewMode ? missedQuestions : playQuestions;
     return (
       <>
         {bridge}
         <StudentPlay
           playState={playState}
           playIndex={playIndex}
-          total={playQuestions.length}
+          total={activeList.length}
           score={score}
           streak={streak}
           mistakes={mistakes}
           freeHintsRemaining={freeHintsRemaining}
           difficulty={difficulty}
           scoringConfig={config.scoring}
+          isReviewMode={isReviewMode}
           update={updatePlayState}
           onHint={handleUseHint}
           onSubmit={handleSubmit}
           onRetry={handleRetry}
           onNext={handleNext}
-          onExit={() => setStudentView('setup')}
+          onExit={() => {
+            if (isReviewMode) {
+              setIsReviewMode(false);
+              setStudentView('results');
+            } else {
+              setStudentView('setup');
+            }
+          }}
         />
       </>
     );
@@ -371,7 +414,12 @@ function App() {
         {bridge}
         <StudentResults
           report={lastReport}
-          onPlayAgain={() => setStudentView('setup')}
+          missedCount={missedQuestions.length}
+          onRetryMissed={startMissedReview}
+          onPlayAgain={() => {
+            setIsReviewMode(false);
+            setStudentView('setup');
+          }}
         />
       </>
     );

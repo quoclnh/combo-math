@@ -219,7 +219,6 @@ export function TeacherAdmin({
   const handleExport = () => {
     const payload = {
       exportedAt: new Date().toISOString(),
-      config,
       lessons,
       questions,
     };
@@ -230,7 +229,7 @@ export function TeacherAdmin({
     link.download = 'math-quest-bank.json';
     link.click();
     URL.revokeObjectURL(url);
-    showNotice('ok', 'Đã xuất ngân hàng câu hỏi ra file JSON.');
+    showNotice('ok', 'Đã xuất danh sách Bài học và câu hỏi ra file JSON.');
   };
 
   const handleImport = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -261,9 +260,6 @@ export function TeacherAdmin({
           setLessons(parsed.lessons);
         }
         setQuestions(valid);
-        if (parsed && !Array.isArray(parsed) && parsed.config?.scoring) {
-          setConfig(parsed.config);
-        }
         showNotice('ok', `Đã nhập thành công ${valid.length} câu hỏi.`);
       } catch {
         showNotice('err', 'Không thể đọc file JSON. Vui lòng kiểm tra định dạng.');
@@ -304,7 +300,7 @@ export function TeacherAdmin({
                 ? 'Ngân hàng câu hỏi theo Bài'
                 : tab === 'lessons'
                 ? 'Quản lý Bài học'
-                : 'Cài đặt buổi học & tính điểm'}
+                : 'Cấu hình tính điểm'}
             </h1>
           </div>
 
@@ -355,7 +351,7 @@ export function TeacherAdmin({
                 }`}
               >
                 <Settings size={15} />
-                Cài đặt
+                Tính điểm
               </button>
             </div>
           </div>
@@ -375,10 +371,9 @@ export function TeacherAdmin({
 
         {tab === 'settings' ? (
           <SettingsPanel
-            lessons={sortedLessons}
             config={config}
             setConfig={setConfig}
-            onSaved={() => showNotice('ok', 'Đã lưu cấu hình buổi học và điểm số.')}
+            onSaved={() => showNotice('ok', 'Đã lưu cấu hình tính điểm.')}
           />
         ) : tab === 'lessons' ? (
           editingLesson ? (
@@ -390,9 +385,11 @@ export function TeacherAdmin({
           ) : (
             <section className="overflow-hidden rounded-2xl border border-[#e5dbd0] bg-white shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eee6dc] p-4 sm:p-5">
-                <div className="text-sm font-semibold text-[#6e6258]">
-                  Đang kiểm tra <strong className="text-[#5c4bc4]">{activeLessonSet.size}</strong>/
-                  {lessons.length} bài trong buổi học hiện tại
+                <div className="flex flex-1 flex-wrap items-center gap-3">
+                  <div className="text-sm font-semibold text-[#6e6258]">
+                    Đang kiểm tra <strong className="text-[#5c4bc4]">{activeLessonSet.size}</strong>/
+                    {lessons.length} bài trong buổi học hiện tại
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -407,6 +404,24 @@ export function TeacherAdmin({
                   <Plus size={16} />
                   Thêm Bài mới
                 </button>
+              </div>
+              <div className="border-b border-[#eee6dc] bg-[#faf6f0] px-4 py-3 sm:px-5">
+                <label className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                  <span className="shrink-0 text-xs font-extrabold text-[#5d5249]">
+                    Tiêu đề buổi học:
+                  </span>
+                  <input
+                    value={config.lesson.sessionTitle}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        lesson: { ...prev.lesson, sessionTitle: e.target.value },
+                      }))
+                    }
+                    className="admin-field max-w-md py-1.5 text-sm font-semibold"
+                    placeholder="Ví dụ: Ôn tập Bài 41"
+                  />
+                </label>
               </div>
               <div className="divide-y divide-[#f1eae1]">
                 {sortedLessons.map((lesson) => {
@@ -1206,131 +1221,49 @@ function LessonEditor({
 }
 
 function SettingsPanel({
-  lessons,
   config,
   setConfig,
   onSaved,
 }: {
-  lessons: Lesson[];
   config: AppConfig;
   setConfig: React.Dispatch<React.SetStateAction<AppConfig>>;
   onSaved: () => void;
 }) {
   const [draft, setDraft] = useState<AppConfig>(config);
-  const selectedIds = draft.lesson.selectedLessonIds?.length
-    ? draft.lesson.selectedLessonIds
-    : lessons.map((l) => l.id);
-
-  const toggleLessonInDraft = (id: string) => {
-    const exists = selectedIds.includes(id);
-    const next = exists ? selectedIds.filter((item) => item !== id) : [...selectedIds, id];
-    if (next.length === 0) return;
-    setDraft({
-      ...draft,
-      lesson: { ...draft.lesson, selectedLessonIds: next },
-    });
-  };
 
   const handleSave = () => {
-    setConfig(draft);
+    setConfig((prev) => ({
+      ...prev,
+      scoring: draft.scoring,
+    }));
     onSaved();
   };
 
   const handleReset = () => {
-    setDraft(defaultConfig);
-    setConfig(defaultConfig);
+    const nextScoring = defaultConfig.scoring;
+    setDraft((prev) => ({ ...prev, scoring: nextScoring }));
+    setConfig((prev) => ({ ...prev, scoring: nextScoring }));
     onSaved();
   };
 
   return (
-    <div className="space-y-5 rounded-2xl border border-[#e5dbd0] bg-white p-5 shadow-sm sm:p-7">
-      <div className="grid gap-5 sm:grid-cols-2">
-        <div>
-          <label className="mb-1.5 block text-sm font-bold text-[#4a4038]">Tiêu đề buổi học</label>
-          <input
-            value={draft.lesson.sessionTitle}
-            onChange={(e) =>
-              setDraft({ ...draft, lesson: { ...draft.lesson, sessionTitle: e.target.value } })
-            }
-            className="admin-field"
-          />
-        </div>
-        <div>
-          <label className="mb-1.5 block text-sm font-bold text-[#4a4038]">
-            Điểm cơ bản (mỗi câu đúng)
-          </label>
-          <input
-            type="number"
-            min={1}
-            value={draft.scoring.basePoints}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                scoring: { ...draft.scoring, basePoints: Math.max(1, Number(e.target.value) || 10) },
-              })
-            }
-            className="admin-field"
-          />
-        </div>
-      </div>
-
-      <label className="flex items-center gap-2.5 text-sm font-bold text-[#4a4038]">
+    <div className="space-y-6 rounded-2xl border border-[#e5dbd0] bg-white p-5 shadow-sm sm:p-7">
+      <div>
+        <label className="mb-1.5 block text-sm font-bold text-[#4a4038]">
+          Điểm cơ bản (mỗi câu đúng)
+        </label>
         <input
-          type="checkbox"
-          checked={draft.lesson.onlyLessonQuestions}
+          type="number"
+          min={1}
+          value={draft.scoring.basePoints}
           onChange={(e) =>
             setDraft({
               ...draft,
-              lesson: { ...draft.lesson, onlyLessonQuestions: e.target.checked },
+              scoring: { ...draft.scoring, basePoints: Math.max(1, Number(e.target.value) || 10) },
             })
           }
-          className="h-4 w-4 accent-[#5c4bc4]"
+          className="admin-field max-w-xs"
         />
-        Chỉ sử dụng các câu hỏi đã tích chọn "Trong buổi học"
-      </label>
-
-      {/* Selected textbook lessons for this session */}
-      <div>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-black text-[#3b3532]">
-            Chọn Bài học kiểm tra trong buổi ({selectedIds.length}/{lessons.length})
-          </h3>
-          <button
-            type="button"
-            onClick={() =>
-              setDraft({
-                ...draft,
-                lesson: { ...draft.lesson, selectedLessonIds: lessons.map((l) => l.id) },
-              })
-            }
-            className="text-xs font-bold text-[#5c4bc4] hover:underline"
-          >
-            Chọn tất cả
-          </button>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {lessons.map((lesson) => {
-            const checked = selectedIds.includes(lesson.id);
-            return (
-              <label
-                key={lesson.id}
-                className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
-                  checked
-                    ? 'border-[#5c4bc4] bg-[#f4f1ff] text-[#3b3532]'
-                    : 'border-[#e5dbd0] bg-white text-[#6e6258] hover:bg-[#faf6f0]'
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggleLessonInDraft(lesson.id)}
-                  className="h-4 w-4 accent-[#5c4bc4]"
-                />
-                <span className="truncate">{formatLessonLabel(lesson)}</span>
-              </label>
-            );
-          })}
-        </div>
       </div>
 
       {/* Difficulty Multipliers */}
@@ -1421,7 +1354,7 @@ function SettingsPanel({
         </button>
         <button type="button" onClick={handleSave} className="btn-game px-6 py-2.5 text-sm">
           <Save size={16} />
-          Lưu cài đặt
+          Lưu cấu hình tính điểm
         </button>
       </div>
     </div>
