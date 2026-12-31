@@ -153,23 +153,9 @@ export function StudentSetup({
                   Dùng mũi tên lên/xuống để sắp xếp thứ tự bạn muốn làm.
                 </p>
               </div>
-              <label className="flex items-center gap-2 text-xs font-bold text-[#5a5048]">
-                <span>Số câu / dạng:</span>
-                <select
-                  value={questionsPerCategory}
-                  onChange={(e) => setQuestionsPerCategory(Number(e.target.value))}
-                  className="rounded-xl border-2 border-[#dfc7ad] bg-white px-3 py-1.5 font-game text-sm font-extrabold text-[#3b3532] outline-none focus:border-[#5c4bc4]"
-                >
-                  {Array.from(
-                    { length: Math.max(5, config.lesson.questionsPerCategory, questionsPerCategory) },
-                    (_, idx) => idx + 1
-                  ).map((n) => (
-                    <option key={n} value={n}>
-                      {n} câu
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <span className="rounded-full border-2 border-[#dfc7ad] bg-white px-3 py-1 font-game text-xs font-extrabold text-[#5a5048]">
+                {questionsPerCategory} câu / dạng
+              </span>
             </div>
 
             <div className="space-y-2">
