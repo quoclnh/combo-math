@@ -1,5 +1,5 @@
 import type { AppConfig, DailyHintLog, Lesson, Question, Records, SessionReport } from '../types';
-import { defaultConfig, defaultLessons } from '../data/defaultQuestions';
+import { defaultConfig } from '../data/defaultQuestions';
 import { getTodayKey, normalizeDailyHintLog } from './hints';
 
 const STORAGE_KEYS = {
@@ -40,8 +40,7 @@ function writeJson(key: string, value: unknown): void {
 
 export function loadLessons(): Lesson[] {
   const stored = readJson<Lesson[] | null>(STORAGE_KEYS.lessons, null);
-  if (Array.isArray(stored) && stored.length > 0) return stored;
-  return defaultLessons;
+  return Array.isArray(stored) ? stored : [];
 }
 
 export function saveLessons(lessons: Lesson[]): void {

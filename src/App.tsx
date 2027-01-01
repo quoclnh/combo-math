@@ -444,7 +444,6 @@ function App() {
         orderedCategories={orderedCategories}
         moveCategory={moveCategory}
         questionsPerCategory={questionsPerCategory}
-        setQuestionsPerCategory={setQuestionsPerCategory}
         questions={questions}
         records={records}
         history={history}

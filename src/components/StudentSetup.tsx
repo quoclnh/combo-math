@@ -27,7 +27,6 @@ type StudentSetupProps = {
   orderedCategories: Category[];
   moveCategory: (index: number, direction: -1 | 1) => void;
   questionsPerCategory: number;
-  setQuestionsPerCategory: (value: number) => void;
   questions: Question[];
   records: Records;
   history: SessionReport[];
@@ -49,7 +48,6 @@ export function StudentSetup({
   orderedCategories,
   moveCategory,
   questionsPerCategory,
-  setQuestionsPerCategory,
   questions,
   records,
   history,

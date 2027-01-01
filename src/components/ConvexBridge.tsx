@@ -1,7 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import type { AppConfig, DailyHintLog, Lesson, Question, Records, SessionReport } from '../types';
-import { defaultLessons } from '../data/defaultQuestions';
 import { convexApi } from '../logic/convexApi';
 import { getTodayKey } from '../logic/hints';
 
@@ -15,7 +14,7 @@ export type ConvexSyncHandlers = {
 
 /**
  * Headless component mounted only when ConvexProvider is active (VITE_CONVEX_URL set).
- * Hydrates React state directly from Convex real-time queries (never seeds example questions)
+ * Hydrates React state directly from Convex real-time queries (no hard-coded seed data)
  * and registers mutation callbacks so user actions persist to Convex.
  */
 export function ConvexBridge({
@@ -43,26 +42,16 @@ export function ConvexBridge({
   const remoteHistory = useQuery(convexApi.sessions.listHistory, { limit: 20 });
   const remoteHintLog = useQuery(convexApi.sessions.getDailyHintLog, { date: today });
 
-  const seedLessons = useMutation(convexApi.lessons.seedIfEmpty);
   const replaceLessons = useMutation(convexApi.lessons.replaceAll);
   const replaceQuestions = useMutation(convexApi.questions.replaceAll);
   const saveConfigMutation = useMutation(convexApi.config.save);
   const recordSessionMutation = useMutation(convexApi.sessions.recordSession);
   const saveDailyHintMutation = useMutation(convexApi.sessions.saveDailyHintLog);
 
-  const seededLessonsRef = useRef(false);
-
   useEffect(() => {
     if (remoteLessons === undefined) return;
-    if (remoteLessons.length === 0 && !seededLessonsRef.current) {
-      seededLessonsRef.current = true;
-      void seedLessons({ lessons: defaultLessons });
-      return;
-    }
-    if (remoteLessons.length > 0) {
-      onLessons(remoteLessons);
-    }
-  }, [remoteLessons, onLessons, seedLessons]);
+    onLessons(remoteLessons);
+  }, [remoteLessons, onLessons]);
 
   useEffect(() => {
     if (remoteQuestions === undefined) return;
