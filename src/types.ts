@@ -100,13 +100,13 @@ export type Records = {
   totalHints: number;
 };
 
-// ===== IKMC (Kangaroo Benjamin — Grade 5–6) =====
+// ===== Kangaroo (Benjamin — Grade 5–6) =====
 
-export type IkmcChoice = 'A' | 'B' | 'C' | 'D' | 'E';
-export type IkmcPointTier = 3 | 4 | 5;
-export type IkmcLanguageMode = 'both' | 'vi' | 'en';
+export type KangarooChoice = 'A' | 'B' | 'C' | 'D' | 'E';
+export type KangarooPointTier = 3 | 4 | 5;
+export type KangarooLanguage = 'vi' | 'en';
 
-export type IkmcExam = {
+export type KangarooExam = {
   id: string;
   title: string;
   year?: number;
@@ -115,29 +115,29 @@ export type IkmcExam = {
   active?: boolean;
 };
 
-export type IkmcQuestion = {
+export type KangarooQuestion = {
   id: string;
   examId: string;
   number: number; // 1..30
-  points: IkmcPointTier; // 1–10: 3, 11–20: 4, 21–30: 5
+  points: KangarooPointTier; // 1–10: 3, 11–20: 4, 21–30: 5
   textVi: string;
   textEn?: string;
   image?: string;
   options: [string, string, string, string, string]; // A, B, C, D, E
-  answer: IkmcChoice;
+  answer: KangarooChoice;
 };
 
-export type IkmcAnswerEntry = {
+export type KangarooAnswerEntry = {
   questionId: string;
   number: number;
-  points: IkmcPointTier;
-  selected: IkmcChoice | null;
-  correct: IkmcChoice;
+  points: KangarooPointTier;
+  selected: KangarooChoice | null;
+  correct: KangarooChoice;
   status: 'correct' | 'wrong' | 'blank';
   delta: number; // +points, -points/4, or 0
 };
 
-export type IkmcAttempt = {
+export type KangarooAttempt = {
   id: string;
   examId: string;
   examTitle: string;
@@ -152,5 +152,5 @@ export type IkmcAttempt = {
   wrongCount: number;
   blankCount: number;
   totalQuestions: number;
-  answers: IkmcAnswerEntry[];
+  answers: KangarooAnswerEntry[];
 };

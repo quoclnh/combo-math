@@ -28,7 +28,7 @@ import {
 } from '../data/defaultQuestions';
 import { validateQuestionAnswerOptions } from '../logic/scoring';
 import { validateImportPayload } from '../logic/importValidator';
-import { IkmcAdmin } from './IkmcAdmin';
+import { KangarooAdmin } from './KangarooAdmin';
 
 type TeacherAdminProps = {
   lessons: Lesson[];
@@ -39,7 +39,7 @@ type TeacherAdminProps = {
   setConfig: React.Dispatch<React.SetStateAction<AppConfig>>;
 };
 
-type AdminTab = 'bank' | 'lessons' | 'ikmc' | 'settings';
+type AdminTab = 'bank' | 'lessons' | 'kangaroo' | 'settings';
 
 export function TeacherAdmin({
   lessons,
@@ -307,8 +307,8 @@ export function TeacherAdmin({
                 ? 'Ngân hàng câu hỏi theo Bài'
                 : tab === 'lessons'
                 ? 'Quản lý Bài học'
-                : tab === 'ikmc'
-                ? 'Đề thi Kangaroo (IKMC)'
+                : tab === 'kangaroo'
+                ? 'Đề thi Kangaroo'
                 : 'Cấu hình tính điểm'}
             </h1>
           </div>
@@ -349,17 +349,17 @@ export function TeacherAdmin({
               <button
                 type="button"
                 onClick={() => {
-                  setTab('ikmc');
+                  setTab('kangaroo');
                   setEditing(null);
                   setEditingLesson(null);
                 }}
                 className={`rounded-lg px-3.5 py-2 text-sm font-bold transition ${
-                  tab === 'ikmc'
+                  tab === 'kangaroo'
                     ? 'bg-[#5c4bc4] text-white'
                     : 'text-[#6c6057] hover:bg-[#f6f1ea]'
                 }`}
               >
-                IKMC
+                Kangaroo
               </button>
               <button
                 type="button"
@@ -393,8 +393,8 @@ export function TeacherAdmin({
           </div>
         )}
 
-        {tab === 'ikmc' ? (
-          <IkmcAdmin />
+        {tab === 'kangaroo' ? (
+          <KangarooAdmin />
         ) : tab === 'settings' ? (
           <SettingsPanel
             config={config}

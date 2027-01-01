@@ -128,8 +128,8 @@ export default defineSchema({
     used: v.number(),
   }).index('by_date', ['date']),
 
-  // ===== IKMC (Kangaroo Benjamin — Grade 5–6) =====
-  ikmcExams: defineTable({
+  // ===== Kangaroo (Benjamin — Grade 5–6) =====
+  kangarooExams: defineTable({
     examId: v.string(),
     title: v.string(),
     year: v.optional(v.number()),
@@ -138,7 +138,7 @@ export default defineSchema({
     active: v.optional(v.boolean()),
   }).index('by_examId', ['examId']),
 
-  ikmcQuestions: defineTable({
+  kangarooQuestions: defineTable({
     questionId: v.string(),
     examId: v.string(),
     number: v.number(), // 1..30
@@ -158,7 +158,7 @@ export default defineSchema({
     .index('by_examId_number', ['examId', 'number'])
     .index('by_questionId', ['questionId']),
 
-  ikmcAttempts: defineTable({
+  kangarooAttempts: defineTable({
     attemptId: v.string(),
     examId: v.string(),
     examTitle: v.string(),

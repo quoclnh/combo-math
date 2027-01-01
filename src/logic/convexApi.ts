@@ -2,9 +2,9 @@ import { makeFunctionReference } from 'convex/server';
 import type {
   AppConfig,
   DailyHintLog,
-  IkmcAttempt,
-  IkmcExam,
-  IkmcQuestion,
+  KangarooAttempt,
+  KangarooExam,
+  KangarooQuestion,
   Lesson,
   Question,
   Records,
@@ -67,35 +67,39 @@ export const convexApi = {
       'sessions:saveDailyHintLog'
     ),
   },
-  ikmc: {
-    listExams: makeFunctionReference<'query', Record<string, never>, IkmcExam[]>('ikmc:listExams'),
-    saveExam: makeFunctionReference<'mutation', { exam: IkmcExam }, string>('ikmc:saveExam'),
+  kangaroo: {
+    listExams: makeFunctionReference<'query', Record<string, never>, KangarooExam[]>(
+      'kangaroo:listExams'
+    ),
+    saveExam: makeFunctionReference<'mutation', { exam: KangarooExam }, string>(
+      'kangaroo:saveExam'
+    ),
     deleteExam: makeFunctionReference<
       'mutation',
       { examId: string },
       { deleted: boolean; deletedQuestions: number }
-    >('ikmc:deleteExam'),
-    listQuestions: makeFunctionReference<'query', { examId: string }, IkmcQuestion[]>(
-      'ikmc:listQuestions'
+    >('kangaroo:deleteExam'),
+    listQuestions: makeFunctionReference<'query', { examId: string }, KangarooQuestion[]>(
+      'kangaroo:listQuestions'
     ),
-    upsertQuestion: makeFunctionReference<'mutation', { question: IkmcQuestion }, string>(
-      'ikmc:upsertQuestion'
+    upsertQuestion: makeFunctionReference<'mutation', { question: KangarooQuestion }, string>(
+      'kangaroo:upsertQuestion'
     ),
     deleteQuestion: makeFunctionReference<
       'mutation',
       { questionId: string },
       { deleted: boolean }
-    >('ikmc:deleteQuestion'),
+    >('kangaroo:deleteQuestion'),
     replaceExamQuestions: makeFunctionReference<
       'mutation',
-      { examId: string; questions: IkmcQuestion[] },
+      { examId: string; questions: KangarooQuestion[] },
       { count: number }
-    >('ikmc:replaceExamQuestions'),
-    listAttempts: makeFunctionReference<'query', { limit?: number }, IkmcAttempt[]>(
-      'ikmc:listAttempts'
+    >('kangaroo:replaceExamQuestions'),
+    listAttempts: makeFunctionReference<'query', { limit?: number }, KangarooAttempt[]>(
+      'kangaroo:listAttempts'
     ),
-    recordAttempt: makeFunctionReference<'mutation', { attempt: IkmcAttempt }, string>(
-      'ikmc:recordAttempt'
+    recordAttempt: makeFunctionReference<'mutation', { attempt: KangarooAttempt }, string>(
+      'kangaroo:recordAttempt'
     ),
   },
 };

@@ -26,7 +26,7 @@ import { StudentSetup } from './components/StudentSetup';
 import { StudentPlay, type PlayQuestionState } from './components/StudentPlay';
 import { StudentResults } from './components/StudentResults';
 import { TeacherAdmin } from './components/TeacherAdmin';
-import { IkmcStudent } from './components/IkmcStudent';
+import { KangarooStudent } from './components/KangarooStudent';
 
 type StudentView = 'setup' | 'play' | 'results';
 
@@ -35,9 +35,9 @@ function isAdminPath(pathname: string): boolean {
   return normalized === '/admin' || normalized.startsWith('/admin/');
 }
 
-function isIkmcPath(pathname: string): boolean {
+function isKangarooPath(pathname: string): boolean {
   const normalized = pathname.replace(/\/+$/, '') || '/';
-  return normalized === '/ikmc' || normalized.startsWith('/ikmc/');
+  return normalized === '/kangaroo' || normalized.startsWith('/kangaroo/');
 }
 
 function createPlayState(question: Question): PlayQuestionState {
@@ -168,11 +168,11 @@ function App() {
     );
   }
 
-  // Separate IKMC (Kangaroo Benjamin) practice endpoint at /ikmc
-  if (isIkmcPath(pathname)) {
+  // Separate Kangaroo (Benjamin) practice endpoint at /kangaroo
+  if (isKangarooPath(pathname)) {
     return (
       <ConvexErrorBoundary>
-        <IkmcStudent />
+        <KangarooStudent />
       </ConvexErrorBoundary>
     );
   }
