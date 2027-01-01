@@ -1,4 +1,13 @@
-import type { AppConfig, Category, Difficulty, Lesson, Question } from '../types';
+import type { AppConfig, Category, Difficulty, Lesson, Question, Records } from '../types';
+
+export const initialRecords: Records = {
+  bestScore: 0,
+  longestStreak: 0,
+  totalQuestions: 0,
+  totalFirstAttemptCorrect: 0,
+  firstAttemptAccuracy: 0,
+  totalHints: 0,
+};
 
 export const CATEGORY_ORDER: Category[] = [
   'multiple-choice',

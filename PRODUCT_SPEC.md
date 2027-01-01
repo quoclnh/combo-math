@@ -197,7 +197,7 @@ The student gameplay screen should prioritize the question and answer input. Kee
 For the initial prototype:
 
 - Use a simple web stack suitable for rapid development.
-- Use Convex as the real-time backend database for questions, lesson settings, daily hints, personal records, and session history (with local storage fallback when `VITE_CONVEX_URL` is not configured).
+- Use Convex as the single real-time backend database for lessons, questions, settings, daily hints, personal records, and session history.
 - Do not integrate AI APIs, external AI services, or automatic question generation.
 - Keep question data, scoring logic, hint logic, and UI components separate.
 - Make scoring rules configurable rather than hard-coded throughout the UI.

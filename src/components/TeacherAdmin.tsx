@@ -27,6 +27,7 @@ import {
   formatLessonLabel,
 } from '../data/defaultQuestions';
 import { validateQuestionAnswerOptions } from '../logic/scoring';
+import { validateImportPayload } from '../logic/importValidator';
 
 type TeacherAdminProps = {
   lessons: Lesson[];
@@ -250,38 +251,24 @@ export function TeacherAdmin({
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result));
-        const list: unknown = Array.isArray(parsed) ? parsed : parsed?.questions;
-        if (!Array.isArray(list) || list.length === 0) {
-          showNotice('err', 'File JSON không chứa danh sách câu hỏi hợp lệ.');
+        const parsed: unknown = JSON.parse(String(reader.result));
+        const result = validateImportPayload(parsed, lessons);
+        if (!result.ok) {
+          showNotice('err', result.error);
           return;
         }
-        const valid = list.filter(
-          (item): item is Question =>
-            Boolean(item) &&
-            typeof item === 'object' &&
-            typeof (item as Question).text === 'string' &&
-            typeof (item as Question).category === 'string' &&
-            typeof (item as Question).difficulty === 'string'
+        if (result.lessons && result.lessons.length > 0) {
+          setLessons(result.lessons);
+        }
+        setQuestions(result.questions);
+        showNotice(
+          'ok',
+          result.lessons
+            ? `Đã nhập hợp lệ ${result.lessons.length} bài học và ${result.questions.length} câu hỏi.`
+            : `Đã nhập hợp lệ ${result.questions.length} câu hỏi.`
         );
-        if (valid.length === 0) {
-          showNotice('err', 'Không tìm thấy câu hỏi hợp lệ trong file.');
-          return;
-        }
-        for (const q of valid) {
-          const err = validateQuestionAnswerOptions(q);
-          if (err) {
-            showNotice('err', `Lỗi ở câu "${q.text}": ${err}`);
-            return;
-          }
-        }
-        if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.lessons) && parsed.lessons.length > 0) {
-          setLessons(parsed.lessons);
-        }
-        setQuestions(valid);
-        showNotice('ok', `Đã nhập thành công ${valid.length} câu hỏi.`);
       } catch {
-        showNotice('err', 'Không thể đọc file JSON. Vui lòng kiểm tra định dạng.');
+        showNotice('err', 'Không thể đọc file JSON. Vui lòng kiểm tra cú pháp JSON.');
       }
     };
     reader.readAsText(file);

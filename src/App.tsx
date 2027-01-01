@@ -10,25 +10,16 @@ import type {
   SessionAnswer,
   SessionReport,
 } from './types';
-import { CATEGORY_ORDER } from './data/defaultQuestions';
+import { CATEGORY_ORDER, defaultConfig, initialRecords } from './data/defaultQuestions';
 import { calculatePoints, checkQuestionAnswer, formatReadableAnswer } from './logic/scoring';
-import { consumeHint, evaluateAttemptOutcome, getFreeHintsRemaining } from './logic/hints';
+import {
+  consumeHint,
+  evaluateAttemptOutcome,
+  getFreeHintsRemaining,
+  getTodayKey,
+} from './logic/hints';
 import { filterQuestionsForSession, getActiveLessonIds } from './logic/lessonFilter';
 import { isConvexConfigured } from './logic/convexApi';
-import {
-  loadConfig,
-  loadDailyHintLog,
-  loadHistory,
-  loadLessons,
-  loadQuestions,
-  loadRecords,
-  saveConfig,
-  saveDailyHintLog,
-  saveHistory,
-  saveLessons,
-  saveQuestions,
-  saveRecords,
-} from './logic/storage';
 import { ConvexBridge, type ConvexSyncHandlers } from './components/ConvexBridge';
 import { ConvexErrorBoundary } from './components/ConvexErrorBoundary';
 import { StudentSetup } from './components/StudentSetup';
@@ -60,19 +51,19 @@ function createPlayState(question: Question): PlayQuestionState {
 
 function App() {
   const [pathname, setPathname] = useState<string>(() => window.location.pathname);
-  const [lessons, setLessons] = useState<Lesson[]>(loadLessons);
-  const [questions, setQuestions] = useState<Question[]>(loadQuestions);
-  const [config, setConfig] = useState<AppConfig>(loadConfig);
-  const [records, setRecords] = useState<Records>(loadRecords);
-  const [history, setHistory] = useState<SessionReport[]>(loadHistory);
-  const [hintLog, setHintLog] = useState<DailyHintLog>(loadDailyHintLog);
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [config, setConfig] = useState<AppConfig>(defaultConfig);
+  const [records, setRecords] = useState<Records>(initialRecords);
+  const [history, setHistory] = useState<SessionReport[]>([]);
+  const [hintLog, setHintLog] = useState<DailyHintLog>(() => ({ date: getTodayKey(), used: 0 }));
 
   // Student session state
   const [studentView, setStudentView] = useState<StudentView>('setup');
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [orderedCategories, setOrderedCategories] = useState<Category[]>(CATEGORY_ORDER);
   const [questionsPerCategory, setQuestionsPerCategory] = useState<number>(
-    () => loadConfig().lesson.questionsPerCategory
+    defaultConfig.lesson.questionsPerCategory
   );
 
   // Sync default question count per category when config loads/changes from Convex
@@ -154,12 +145,22 @@ function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  useEffect(() => saveLessons(lessons), [lessons]);
-  useEffect(() => saveQuestions(questions), [questions]);
-  useEffect(() => saveConfig(config), [config]);
-  useEffect(() => saveRecords(records), [records]);
-  useEffect(() => saveHistory(history), [history]);
-  useEffect(() => saveDailyHintLog(hintLog), [hintLog]);
+  if (!isConvexConfigured) {
+    return (
+      <div className="play-canvas flex min-h-screen items-center justify-center p-6">
+        <div className="cream-card max-w-lg p-6 text-center">
+          <h1 className="font-game text-2xl font-black text-[#3b3532]">
+            Chưa cấu hình Convex
+          </h1>
+          <p className="mt-2 text-sm text-[#6e6258]">
+            Vui lòng đặt biến môi trường{' '}
+            <code className="rounded bg-[#f5e7d5] px-1.5 py-0.5 font-bold">VITE_CONVEX_URL</code>{' '}
+            để kết nối cơ sở dữ liệu.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   // Separate Teacher Workspace at /admin (no UI switch button)
   if (isAdminPath(pathname)) {
