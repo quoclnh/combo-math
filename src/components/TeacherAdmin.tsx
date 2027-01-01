@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useQuery } from 'convex/react';
 import {
   ArrowLeft,
   BookOpen,
@@ -28,6 +29,7 @@ import {
 } from '../data/defaultQuestions';
 import { validateQuestionAnswerOptions } from '../logic/scoring';
 import { validateImportPayload } from '../logic/importValidator';
+import { convexApi } from '../logic/convexApi';
 import { KangarooAdmin } from './KangarooAdmin';
 
 type TeacherAdminProps = {
@@ -57,6 +59,7 @@ export function TeacherAdmin({
   const [filterCategory, setFilterCategory] = useState<Category | 'all'>('all');
   const [filterDifficulty, setFilterDifficulty] = useState<Difficulty | 'all'>('all');
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const kangarooExams = useQuery(convexApi.kangaroo.listExams, {}) ?? [];
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const sortedLessons = [...lessons].sort((a, b) => a.order - b.order);
@@ -373,7 +376,7 @@ export function TeacherAdmin({
                     : 'text-[#6c6057] hover:bg-[#f6f1ea]'
                 }`}
               >
-                Kangaroo
+                Kangaroo ({kangarooExams.length})
               </button>
               <button
                 type="button"
