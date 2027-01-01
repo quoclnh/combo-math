@@ -98,3 +98,66 @@ export function formatReadableAnswer(question: Question): string {
   }
   return question.answer;
 }
+
+/**
+ * Validates that answers (including alternatives) match the configured options
+ * for "multiple-choice" (Trắc nghiệm) and "sorting" (Sắp xếp số) questions.
+ * Returns a Vietnamese error message when invalid, or null when valid.
+ */
+export function validateQuestionAnswerOptions(question: Pick<Question, 'category' | 'answer' | 'options' | 'alternatives'>): string | null {
+  const { category } = question;
+  if (category !== 'multiple-choice' && category !== 'sorting') return null;
+
+  const cleanOptions = (question.options || []).map((opt) => opt.trim()).filter(Boolean);
+  const answer = question.answer.trim();
+  const alternatives = (question.alternatives || []).map((alt) => alt.trim()).filter(Boolean);
+
+  if (cleanOptions.length < 2) {
+    return 'Vui lòng nhập ít nhất 2 lựa chọn.';
+  }
+
+  if (!answer) {
+    return 'Vui lòng nhập đáp án đúng.';
+  }
+
+  if (category === 'multiple-choice') {
+    const matchesOption = (candidate: string) =>
+      cleanOptions.some((opt) => answersMatch(candidate, opt));
+
+    if (!matchesOption(answer)) {
+      return `Đáp án đúng "${answer}" phải trùng với một trong các lựa chọn.`;
+    }
+    const badAlt = alternatives.find((alt) => !matchesOption(alt));
+    if (badAlt) {
+      return `Đáp án thay thế "${badAlt}" phải trùng với một trong các lựa chọn.`;
+    }
+    return null;
+  }
+
+  // category === 'sorting': answer & alternatives are "|" separated lists matching the option cards
+  const checkSortingCandidate = (candidate: string, label: string): string | null => {
+    const parts = candidate.split('|').map((p) => p.trim()).filter(Boolean);
+    if (parts.length !== cleanOptions.length) {
+      return `${label} "${candidate}" phải chứa đủ ${cleanOptions.length} thẻ tương ứng với các lựa chọn (ngăn cách bằng dấu |).`;
+    }
+    const remaining = [...cleanOptions];
+    for (const part of parts) {
+      const matchIdx = remaining.findIndex((opt) => answersMatch(part, opt));
+      if (matchIdx === -1) {
+        return `${label} có thẻ "${part}" không khớp với bất kỳ lựa chọn nào.`;
+      }
+      remaining.splice(matchIdx, 1);
+    }
+    return null;
+  };
+
+  const mainErr = checkSortingCandidate(answer, 'Đáp án đúng');
+  if (mainErr) return mainErr;
+
+  for (const alt of alternatives) {
+    const altErr = checkSortingCandidate(alt, 'Đáp án thay thế');
+    if (altErr) return altErr;
+  }
+
+  return null;
+}

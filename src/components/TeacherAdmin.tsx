@@ -26,6 +26,7 @@ import {
   emptyQuestion,
   formatLessonLabel,
 } from '../data/defaultQuestions';
+import { validateQuestionAnswerOptions } from '../logic/scoring';
 
 type TeacherAdminProps = {
   lessons: Lesson[];
@@ -266,6 +267,13 @@ export function TeacherAdmin({
         if (valid.length === 0) {
           showNotice('err', 'Không tìm thấy câu hỏi hợp lệ trong file.');
           return;
+        }
+        for (const q of valid) {
+          const err = validateQuestionAnswerOptions(q);
+          if (err) {
+            showNotice('err', `Lỗi ở câu "${q.text}": ${err}`);
+            return;
+          }
         }
         if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.lessons) && parsed.lessons.length > 0) {
           setLessons(parsed.lessons);
@@ -792,12 +800,15 @@ function QuestionEditor({
     e.target.value = '';
   };
 
+  const validationError = validateQuestionAnswerOptions(form);
+
   const canSave = (() => {
     if (!form.text.trim()) return false;
     if (form.category === 'matching') {
       return (form.pairs || []).some((p) => p.left.trim() && p.right.trim());
     }
-    return Boolean(form.answer.trim());
+    if (!form.answer.trim()) return false;
+    return validationError === null;
   })();
 
   return (
@@ -1098,6 +1109,12 @@ function QuestionEditor({
           />
           Đưa câu hỏi này vào bộ câu hỏi của buổi học
         </label>
+
+        {validationError && (
+          <div className="rounded-xl border border-[#f1bcc2] bg-[#fff1f2] px-4 py-3 text-xs font-bold text-[#a63643]">
+            {validationError}
+          </div>
+        )}
       </div>
 
       <div className="mt-6 flex justify-end gap-3 border-t border-[#eee6dc] pt-5">
