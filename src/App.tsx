@@ -11,7 +11,8 @@ import type {
   SessionReport,
 } from './types';
 import { CATEGORY_ORDER, defaultConfig, initialRecords } from './data/defaultQuestions';
-import { calculatePoints, checkQuestionAnswer, formatReadableAnswer } from './logic/scoring';
+import { calculatePoints, checkQuestionAnswer, formatReadableAnswer, getStreakMultiplier } from './logic/scoring';
+import { playClick, playCorrect, playFinish, playHint, playStreak, playWrong } from './logic/sounds';
 import {
   consumeHint,
   evaluateAttemptOutcome,
@@ -225,6 +226,7 @@ function App() {
 
     if (sessionQuestions.length === 0) return;
 
+    playClick();
     setPlayQuestions(sessionQuestions);
     setMissedQuestions([]);
     setIsReviewMode(false);
@@ -253,6 +255,7 @@ function App() {
 
   const handleUseHint = () => {
     if (isReviewMode || !playState || playState.submitted || playState.hintUsed) return;
+    playHint();
     const { nextLog, hintType } = consumeHint(hintLog, config.scoring);
     setHintLog(nextLog);
     convexHandlersRef.current?.saveDailyHintLog(nextLog);
@@ -282,6 +285,8 @@ function App() {
 
     // Review mode: no additional points, no streak changes, no hints, no record updates
     if (isReviewMode) {
+      if (isCorrect) playCorrect();
+      else playWrong();
       updatePlayState({
         selected: directValue !== undefined ? directValue : playState.selected,
         submitted: true,
@@ -301,6 +306,13 @@ function App() {
         calculatePoints(difficulty, streakForMult, config.scoring),
       extraHintPenalty: config.scoring.extraHintPenalty,
     });
+
+    if (isCorrect) {
+      playCorrect();
+      playStreak(getStreakMultiplier(outcome.nextStreak, config.scoring));
+    } else {
+      playWrong();
+    }
 
     setScore(outcome.nextScore);
     setStreak(outcome.nextStreak);
@@ -339,6 +351,7 @@ function App() {
 
   const handleRetry = () => {
     if (!playState || playState.correct || !playState.firstAttempt) return;
+    playClick();
     updatePlayState({
       submitted: false,
       firstAttempt: false,
@@ -350,6 +363,7 @@ function App() {
   };
 
   const finishSession = () => {
+    playFinish();
     const total = sessionAnswers.length;
     const firstCorrect = sessionAnswers.filter((a) => a.firstAttempt && a.isCorrect).length;
     const report: SessionReport = {
@@ -397,6 +411,7 @@ function App() {
     const nextIdx = playIndex + 1;
     if (nextIdx >= activeList.length) {
       if (isReviewMode) {
+        playFinish();
         setIsReviewMode(false);
         setStudentView('results');
       } else {

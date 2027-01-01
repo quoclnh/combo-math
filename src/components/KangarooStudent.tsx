@@ -29,6 +29,7 @@ import {
   formatKangarooScore,
   gradeKangarooExam,
 } from '../logic/kangarooScoring';
+import { playFinish } from '../logic/sounds';
 
 type View = 'home' | 'exam' | 'results';
 
@@ -199,6 +200,7 @@ export function KangarooStudent() {
 
   const finishExam = () => {
     if (!activeExam || sortedQuestions.length === 0) return;
+    playFinish();
     const elapsed = Math.min(
       activeExam.durationMinutes * 60,
       Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000))

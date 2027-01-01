@@ -10,6 +10,7 @@ import {
 import type { Difficulty, HintUsageType, Question, ScoringConfig } from '../types';
 import { categoryLabels, difficultyLabels } from '../data/defaultQuestions';
 import { formatReadableAnswer, getStreakMultiplier } from '../logic/scoring';
+import { playClick } from '../logic/sounds';
 
 export type PlayQuestionState = {
   question: Question;
@@ -467,7 +468,10 @@ function SortingBoard({
               key={`selected-${origIdx}-${idx}`}
               type="button"
               disabled={submitted}
-              onClick={() => onChange(selectedItems.filter((_, i) => i !== idx))}
+              onClick={() => {
+                playClick();
+                onChange(selectedItems.filter((_, i) => i !== idx));
+              }}
               className={`choice-tile pop-in ${styleClass} px-6 py-3.5 font-game text-xl font-black text-[#3b3532]`}
             >
               {item}
@@ -488,7 +492,10 @@ function SortingBoard({
               disabled={submitted || isUsed}
               aria-hidden={isUsed}
               tabIndex={isUsed ? -1 : 0}
-              onClick={() => onChange([...selectedItems, opt])}
+              onClick={() => {
+                playClick();
+                onChange([...selectedItems, opt]);
+              }}
               className={
                 isUsed
                   ? 'pointer-events-none select-none rounded-[22px] border-[7px] border-dashed border-[#d8c1a6]/70 bg-[#fffdf4]/30 px-6 py-3.5 font-game text-xl font-black text-transparent'
@@ -727,7 +734,10 @@ function MatchingBoard({
                 }}
                 type="button"
                 disabled={submitted}
-                onClick={() => setActiveLeft(isSelected ? null : pair.left)}
+                onClick={() => {
+                  playClick();
+                  setActiveLeft(isSelected ? null : pair.left);
+                }}
                 className={`choice-tile flex w-full items-center justify-between px-5 py-4 text-left ${
                   isSelected
                     ? 'border-[#5c4bc4] bg-[#f4f1ff] shadow-[0_5px_0_#45369f]'
@@ -764,6 +774,7 @@ function MatchingBoard({
                 disabled={submitted || (!activeLeft && !linkedLeft)}
                 onClick={() => {
                   if (activeLeft) {
+                    playClick();
                     const next = { ...matched };
                     Object.keys(next).forEach((k) => {
                       if (next[k] === pair.right || k === activeLeft) delete next[k];
@@ -773,6 +784,7 @@ function MatchingBoard({
                     setActiveLeft(null);
                     setPointer(null);
                   } else if (linkedLeft) {
+                    playClick();
                     const next = { ...matched };
                     delete next[linkedLeft];
                     onChange(next);
