@@ -9,6 +9,7 @@
  */
 
 import type * as config from "../config.js";
+import type * as ikmc from "../ikmc.js";
 import type * as lessons from "../lessons.js";
 import type * as questions from "../questions.js";
 import type * as sessions from "../sessions.js";
@@ -21,6 +22,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   config: typeof config;
+  ikmc: typeof ikmc;
   lessons: typeof lessons;
   questions: typeof questions;
   sessions: typeof sessions;

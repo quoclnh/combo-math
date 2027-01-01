@@ -28,6 +28,7 @@ import {
 } from '../data/defaultQuestions';
 import { validateQuestionAnswerOptions } from '../logic/scoring';
 import { validateImportPayload } from '../logic/importValidator';
+import { IkmcAdmin } from './IkmcAdmin';
 
 type TeacherAdminProps = {
   lessons: Lesson[];
@@ -38,7 +39,7 @@ type TeacherAdminProps = {
   setConfig: React.Dispatch<React.SetStateAction<AppConfig>>;
 };
 
-type AdminTab = 'bank' | 'lessons' | 'settings';
+type AdminTab = 'bank' | 'lessons' | 'ikmc' | 'settings';
 
 export function TeacherAdmin({
   lessons,
@@ -306,6 +307,8 @@ export function TeacherAdmin({
                 ? 'Ngân hàng câu hỏi theo Bài'
                 : tab === 'lessons'
                 ? 'Quản lý Bài học'
+                : tab === 'ikmc'
+                ? 'Đề thi Kangaroo (IKMC)'
                 : 'Cấu hình tính điểm'}
             </h1>
           </div>
@@ -346,6 +349,21 @@ export function TeacherAdmin({
               <button
                 type="button"
                 onClick={() => {
+                  setTab('ikmc');
+                  setEditing(null);
+                  setEditingLesson(null);
+                }}
+                className={`rounded-lg px-3.5 py-2 text-sm font-bold transition ${
+                  tab === 'ikmc'
+                    ? 'bg-[#5c4bc4] text-white'
+                    : 'text-[#6c6057] hover:bg-[#f6f1ea]'
+                }`}
+              >
+                IKMC
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   setTab('settings');
                   setEditing(null);
                   setEditingLesson(null);
@@ -375,7 +393,9 @@ export function TeacherAdmin({
           </div>
         )}
 
-        {tab === 'settings' ? (
+        {tab === 'ikmc' ? (
+          <IkmcAdmin />
+        ) : tab === 'settings' ? (
           <SettingsPanel
             config={config}
             setConfig={setConfig}

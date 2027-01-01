@@ -26,12 +26,18 @@ import { StudentSetup } from './components/StudentSetup';
 import { StudentPlay, type PlayQuestionState } from './components/StudentPlay';
 import { StudentResults } from './components/StudentResults';
 import { TeacherAdmin } from './components/TeacherAdmin';
+import { IkmcStudent } from './components/IkmcStudent';
 
 type StudentView = 'setup' | 'play' | 'results';
 
 function isAdminPath(pathname: string): boolean {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   return normalized === '/admin' || normalized.startsWith('/admin/');
+}
+
+function isIkmcPath(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  return normalized === '/ikmc' || normalized.startsWith('/ikmc/');
 }
 
 function createPlayState(question: Question): PlayQuestionState {
@@ -159,6 +165,15 @@ function App() {
           </p>
         </div>
       </div>
+    );
+  }
+
+  // Separate IKMC (Kangaroo Benjamin) practice endpoint at /ikmc
+  if (isIkmcPath(pathname)) {
+    return (
+      <ConvexErrorBoundary>
+        <IkmcStudent />
+      </ConvexErrorBoundary>
     );
   }
 

@@ -1,5 +1,15 @@
 import { makeFunctionReference } from 'convex/server';
-import type { AppConfig, DailyHintLog, Lesson, Question, Records, SessionReport } from '../types';
+import type {
+  AppConfig,
+  DailyHintLog,
+  IkmcAttempt,
+  IkmcExam,
+  IkmcQuestion,
+  Lesson,
+  Question,
+  Records,
+  SessionReport,
+} from '../types';
 
 export const convexApi = {
   lessons: {
@@ -55,6 +65,37 @@ export const convexApi = {
     ),
     saveDailyHintLog: makeFunctionReference<'mutation', DailyHintLog, DailyHintLog>(
       'sessions:saveDailyHintLog'
+    ),
+  },
+  ikmc: {
+    listExams: makeFunctionReference<'query', Record<string, never>, IkmcExam[]>('ikmc:listExams'),
+    saveExam: makeFunctionReference<'mutation', { exam: IkmcExam }, string>('ikmc:saveExam'),
+    deleteExam: makeFunctionReference<
+      'mutation',
+      { examId: string },
+      { deleted: boolean; deletedQuestions: number }
+    >('ikmc:deleteExam'),
+    listQuestions: makeFunctionReference<'query', { examId: string }, IkmcQuestion[]>(
+      'ikmc:listQuestions'
+    ),
+    upsertQuestion: makeFunctionReference<'mutation', { question: IkmcQuestion }, string>(
+      'ikmc:upsertQuestion'
+    ),
+    deleteQuestion: makeFunctionReference<
+      'mutation',
+      { questionId: string },
+      { deleted: boolean }
+    >('ikmc:deleteQuestion'),
+    replaceExamQuestions: makeFunctionReference<
+      'mutation',
+      { examId: string; questions: IkmcQuestion[] },
+      { count: number }
+    >('ikmc:replaceExamQuestions'),
+    listAttempts: makeFunctionReference<'query', { limit?: number }, IkmcAttempt[]>(
+      'ikmc:listAttempts'
+    ),
+    recordAttempt: makeFunctionReference<'mutation', { attempt: IkmcAttempt }, string>(
+      'ikmc:recordAttempt'
     ),
   },
 };

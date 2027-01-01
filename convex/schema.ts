@@ -127,4 +127,75 @@ export default defineSchema({
     date: v.string(),
     used: v.number(),
   }).index('by_date', ['date']),
+
+  // ===== IKMC (Kangaroo Benjamin — Grade 5–6) =====
+  ikmcExams: defineTable({
+    examId: v.string(),
+    title: v.string(),
+    year: v.optional(v.number()),
+    durationMinutes: v.number(),
+    description: v.optional(v.string()),
+    active: v.optional(v.boolean()),
+  }).index('by_examId', ['examId']),
+
+  ikmcQuestions: defineTable({
+    questionId: v.string(),
+    examId: v.string(),
+    number: v.number(), // 1..30
+    points: v.union(v.literal(3), v.literal(4), v.literal(5)),
+    textVi: v.string(),
+    textEn: v.optional(v.string()),
+    image: v.optional(v.string()),
+    options: v.array(v.string()), // 5 choices A..E
+    answer: v.union(
+      v.literal('A'),
+      v.literal('B'),
+      v.literal('C'),
+      v.literal('D'),
+      v.literal('E')
+    ),
+  })
+    .index('by_examId_number', ['examId', 'number'])
+    .index('by_questionId', ['questionId']),
+
+  ikmcAttempts: defineTable({
+    attemptId: v.string(),
+    examId: v.string(),
+    examTitle: v.string(),
+    completedAt: v.string(),
+    durationSecondsUsed: v.number(),
+    baseScore: v.number(),
+    earnedPoints: v.number(),
+    penaltyPoints: v.number(),
+    finalScore: v.number(),
+    maxScore: v.number(),
+    correctCount: v.number(),
+    wrongCount: v.number(),
+    blankCount: v.number(),
+    totalQuestions: v.number(),
+    answers: v.array(
+      v.object({
+        questionId: v.string(),
+        number: v.number(),
+        points: v.union(v.literal(3), v.literal(4), v.literal(5)),
+        selected: v.union(
+          v.literal('A'),
+          v.literal('B'),
+          v.literal('C'),
+          v.literal('D'),
+          v.literal('E'),
+          v.null()
+        ),
+        correct: v.union(
+          v.literal('A'),
+          v.literal('B'),
+          v.literal('C'),
+          v.literal('D'),
+          v.literal('E')
+        ),
+        status: v.union(v.literal('correct'), v.literal('wrong'), v.literal('blank')),
+        delta: v.number(),
+      })
+    ),
+  }).index('by_completedAt', ['completedAt']),
 });

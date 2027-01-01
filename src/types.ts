@@ -99,3 +99,58 @@ export type Records = {
   firstAttemptAccuracy: number;
   totalHints: number;
 };
+
+// ===== IKMC (Kangaroo Benjamin — Grade 5–6) =====
+
+export type IkmcChoice = 'A' | 'B' | 'C' | 'D' | 'E';
+export type IkmcPointTier = 3 | 4 | 5;
+export type IkmcLanguageMode = 'both' | 'vi' | 'en';
+
+export type IkmcExam = {
+  id: string;
+  title: string;
+  year?: number;
+  durationMinutes: number; // default 75
+  description?: string;
+  active?: boolean;
+};
+
+export type IkmcQuestion = {
+  id: string;
+  examId: string;
+  number: number; // 1..30
+  points: IkmcPointTier; // 1–10: 3, 11–20: 4, 21–30: 5
+  textVi: string;
+  textEn?: string;
+  image?: string;
+  options: [string, string, string, string, string]; // A, B, C, D, E
+  answer: IkmcChoice;
+};
+
+export type IkmcAnswerEntry = {
+  questionId: string;
+  number: number;
+  points: IkmcPointTier;
+  selected: IkmcChoice | null;
+  correct: IkmcChoice;
+  status: 'correct' | 'wrong' | 'blank';
+  delta: number; // +points, -points/4, or 0
+};
+
+export type IkmcAttempt = {
+  id: string;
+  examId: string;
+  examTitle: string;
+  completedAt: string;
+  durationSecondsUsed: number;
+  baseScore: number; // 30
+  earnedPoints: number;
+  penaltyPoints: number;
+  finalScore: number; // clamped 0..150 (usually 30 + earned - penalty)
+  maxScore: number; // 150
+  correctCount: number;
+  wrongCount: number;
+  blankCount: number;
+  totalQuestions: number;
+  answers: IkmcAnswerEntry[];
+};
