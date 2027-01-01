@@ -311,6 +311,20 @@ export function TeacherAdmin({
                 ? 'Đề thi Kangaroo'
                 : 'Cấu hình tính điểm'}
             </h1>
+            <nav className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold">
+              <a
+                href="/math"
+                className="rounded-lg border border-[#e3d8cb] bg-white px-2.5 py-1 text-[#5c4bc4] hover:bg-[#f4f1ff]"
+              >
+                Trang học sinh: /math
+              </a>
+              <a
+                href="/kangaroo"
+                className="rounded-lg border border-[#e3d8cb] bg-white px-2.5 py-1 text-[#5c4bc4] hover:bg-[#f4f1ff]"
+              >
+                Trang Kangaroo: /kangaroo
+              </a>
+            </nav>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

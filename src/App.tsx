@@ -35,6 +35,11 @@ function isAdminPath(pathname: string): boolean {
   return normalized === '/admin' || normalized.startsWith('/admin/');
 }
 
+function isMathPath(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  return normalized === '/math' || normalized.startsWith('/math/');
+}
+
 function isKangarooPath(pathname: string): boolean {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   return normalized === '/kangaroo' || normalized.startsWith('/kangaroo/');
@@ -177,7 +182,7 @@ function App() {
     );
   }
 
-  // Separate Teacher Workspace at /admin (no UI switch button)
+  // Separate Teacher Workspace at /admin
   if (isAdminPath(pathname)) {
     return (
       <>
@@ -192,6 +197,11 @@ function App() {
         />
       </>
     );
+  }
+
+  // Empty root path "/" (and unknown paths) render nothing; Math practice lives at /math
+  if (!isMathPath(pathname)) {
+    return null;
   }
 
   const freeHintsRemaining = getFreeHintsRemaining(hintLog, config.scoring);
