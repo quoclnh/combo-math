@@ -48,13 +48,18 @@ function formatTimer(totalSeconds: number): string {
 }
 
 export function KangarooStudent() {
-  const exams = useQuery(convexApi.kangaroo.listExams, {}) ?? [];
+  const allExams = useQuery(convexApi.kangaroo.listExams, {});
+  const exams = useMemo(
+    () => (allExams ?? []).filter((e) => e.active !== false),
+    [allExams]
+  );
   const attempts = useQuery(convexApi.kangaroo.listAttempts, { limit: 15 }) ?? [];
   const recordAttempt = useMutation(convexApi.kangaroo.recordAttempt);
 
   const [selectedExamId, setSelectedExamId] = useState<string>('');
-  const activeExamId =
-    selectedExamId || exams.find((e) => e.active !== false)?.id || exams[0]?.id || '';
+  const activeExamId = exams.some((e) => e.id === selectedExamId)
+    ? selectedExamId
+    : exams[0]?.id || '';
   const activeExam = exams.find((e) => e.id === activeExamId) ?? null;
 
   const questions = useQuery(
@@ -698,7 +703,7 @@ export function KangarooStudent() {
           <h2 className="text-lg font-black text-[#3b3532]">Chọn đề thi</h2>
           {exams.length === 0 ? (
             <p className="rounded-xl border border-dashed border-[#d9c0a3] bg-white px-4 py-8 text-center text-sm font-semibold text-[#786d64]">
-              Chưa có đề thi Kangaroo nào trong cơ sở dữ liệu.
+              Chưa có đề thi Kangaroo nào.
             </p>
           ) : (
             <div className="space-y-3">

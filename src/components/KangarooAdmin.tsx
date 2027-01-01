@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import {
   ArrowLeft,
+  Check,
   Download,
   Edit3,
   Image as ImageIcon,
@@ -89,6 +90,20 @@ export function KangarooAdmin() {
     await deleteExamMutation({ examId: exam.id });
     if (selectedExamId === exam.id) setSelectedExamId('');
     showNotice('ok', 'Đã xóa đề thi Kangaroo.');
+  };
+
+  const handleToggleExamActive = async (exam: KangarooExam) => {
+    const nextActive = exam.active === false;
+    await saveExamMutation({
+      exam: {
+        id: exam.id,
+        title: exam.title,
+        year: exam.year,
+        durationMinutes: exam.durationMinutes,
+        description: exam.description,
+        active: nextActive,
+      },
+    });
   };
 
   const handleSaveQuestion = async (draft: KangarooQuestion) => {
@@ -230,8 +245,8 @@ export function KangarooAdmin() {
       <section className="overflow-hidden rounded-2xl border border-[#e5dbd0] bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eee6dc] p-4 sm:p-5">
           <p className="text-sm font-semibold text-[#6e6258]">
-            Đề thi Kangaroo ({exams.length}) · Học sinh làm tại{' '}
-            <code className="font-bold">/kangaroo</code>
+            Đang hiện <strong className="text-[#5c4bc4]">{exams.filter((e) => e.active !== false).length}</strong>/
+            {exams.length} đề thi tại <code className="font-bold">/kangaroo</code>
           </p>
           <button
             type="button"
@@ -246,6 +261,7 @@ export function KangarooAdmin() {
         <div className="divide-y divide-[#f1eae1]">
           {exams.map((exam) => {
             const isSelected = exam.id === activeExamId;
+            const isActive = exam.active !== false;
             return (
               <div
                 key={exam.id}
@@ -254,15 +270,33 @@ export function KangarooAdmin() {
                   isSelected ? 'bg-[#f4f1ff]' : 'hover:bg-[#faf6f0]'
                 }`}
               >
-                <div>
-                  <p className="text-sm font-black text-[#3b3532]">
-                    {exam.title}
-                    {exam.year ? ` (${exam.year})` : ''}
-                  </p>
-                  <p className="text-xs font-semibold text-[#786d64]">
-                    {exam.durationMinutes} phút
-                    {exam.description ? ` · ${exam.description}` : ''}
-                  </p>
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleToggleExamActive(exam);
+                    }}
+                    title={isActive ? 'Đang hiện ở /kangaroo (bấm để ẩn)' : 'Đang ẩn ở /kangaroo (bấm để hiện)'}
+                    aria-label={isActive ? 'Ẩn đề thi' : 'Hiện đề thi'}
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 transition ${
+                      isActive
+                        ? 'border-[#5c4bc4] bg-[#5c4bc4] text-white'
+                        : 'border-[#d3c7ba] bg-white text-transparent'
+                    }`}
+                  >
+                    <Check size={14} strokeWidth={3} />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <p className={`text-sm font-black ${isActive ? 'text-[#3b3532]' : 'text-[#8a7d71]'}`}>
+                      {exam.title}
+                      {exam.year ? ` (${exam.year})` : ''}
+                    </p>
+                    <p className="text-xs font-semibold text-[#786d64]">
+                      {exam.durationMinutes} phút
+                      {exam.description ? ` · ${exam.description}` : ''}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
                   <button
