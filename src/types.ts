@@ -124,6 +124,7 @@ export type KangarooQuestion = {
   textEn?: string;
   image?: string;
   options: [string, string, string, string, string]; // A, B, C, D, E
+  optionImages?: [string, string, string, string, string]; // optional image per option A..E
   answer: KangarooChoice;
 };
 

@@ -508,8 +508,19 @@ export function KangarooStudent() {
                       >
                         {letter}
                       </span>
-                      <span className="font-game text-base font-black text-[#3b3532] sm:text-lg">
-                        {q.options[idx]}
+                      <span className="flex flex-1 flex-col items-start gap-1.5">
+                        {q.optionImages?.[idx] && (
+                          <img
+                            src={q.optionImages[idx]}
+                            alt={`Lựa chọn ${letter}`}
+                            className="max-h-24 rounded-lg border border-[#e6d1ba] bg-white object-contain p-0.5"
+                          />
+                        )}
+                        {q.options[idx] && (
+                          <span className="font-game text-base font-black text-[#3b3532] sm:text-lg">
+                            {q.options[idx]}
+                          </span>
+                        )}
                       </span>
                     </button>
                   );

@@ -111,6 +111,15 @@ export const listQuestions = query({
         doc.options[3] ?? '',
         doc.options[4] ?? '',
       ] as [string, string, string, string, string],
+      optionImages: doc.optionImages
+        ? ([
+            doc.optionImages[0] ?? '',
+            doc.optionImages[1] ?? '',
+            doc.optionImages[2] ?? '',
+            doc.optionImages[3] ?? '',
+            doc.optionImages[4] ?? '',
+          ] as [string, string, string, string, string])
+        : undefined,
       answer: doc.answer,
     }));
   },
@@ -127,6 +136,7 @@ export const upsertQuestion = mutation({
       textEn: v.optional(v.string()),
       image: v.optional(v.string()),
       options: v.array(v.string()),
+      optionImages: v.optional(v.array(v.string())),
       answer: choiceValidator,
     }),
   },
@@ -137,6 +147,10 @@ export const upsertQuestion = mutation({
       .withIndex('by_questionId', (q) => q.eq('questionId', question.id))
       .unique();
 
+    const cleanedOptionImages = question.optionImages?.some((img) => Boolean(img))
+      ? question.optionImages.slice(0, 5)
+      : undefined;
+
     if (existing) {
       await ctx.db.patch('kangarooQuestions', existing._id, {
         examId: question.examId,
@@ -146,6 +160,7 @@ export const upsertQuestion = mutation({
         textEn: question.textEn,
         image: question.image,
         options: question.options.slice(0, 5),
+        optionImages: cleanedOptionImages,
         answer: question.answer,
       });
       return existing._id;
@@ -160,6 +175,7 @@ export const upsertQuestion = mutation({
       textEn: question.textEn,
       image: question.image,
       options: question.options.slice(0, 5),
+      optionImages: cleanedOptionImages,
       answer: question.answer,
     });
   },
@@ -191,6 +207,7 @@ export const replaceExamQuestions = mutation({
         textEn: v.optional(v.string()),
         image: v.optional(v.string()),
         options: v.array(v.string()),
+        optionImages: v.optional(v.array(v.string())),
         answer: choiceValidator,
       })
     ),
@@ -213,6 +230,9 @@ export const replaceExamQuestions = mutation({
         textEn: q.textEn,
         image: q.image,
         options: q.options.slice(0, 5),
+        optionImages: q.optionImages?.some((img) => Boolean(img))
+          ? q.optionImages.slice(0, 5)
+          : undefined,
         answer: q.answer,
       });
     }

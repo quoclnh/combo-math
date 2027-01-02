@@ -124,6 +124,15 @@ export function KangarooAdmin() {
           draft.options[3].trim(),
           draft.options[4].trim(),
         ],
+        optionImages: draft.optionImages?.some((img) => Boolean(img?.trim()))
+          ? [
+              draft.optionImages[0]?.trim() || '',
+              draft.optionImages[1]?.trim() || '',
+              draft.optionImages[2]?.trim() || '',
+              draft.optionImages[3]?.trim() || '',
+              draft.optionImages[4]?.trim() || '',
+            ]
+          : undefined,
         answer: draft.answer,
       },
     });
@@ -191,6 +200,16 @@ export function KangarooAdmin() {
               String(rawOpts[3]).trim(),
               String(rawOpts[4]).trim(),
             ],
+            optionImages:
+              Array.isArray(item.optionImages) && item.optionImages.length === 5
+                ? [
+                    String(item.optionImages[0] ?? '').trim(),
+                    String(item.optionImages[1] ?? '').trim(),
+                    String(item.optionImages[2] ?? '').trim(),
+                    String(item.optionImages[3] ?? '').trim(),
+                    String(item.optionImages[4] ?? '').trim(),
+                  ]
+                : undefined,
             answer,
           });
         }
@@ -518,9 +537,14 @@ function QuestionEditor({
 }) {
   const [draft, setDraft] = useState<KangarooQuestion>(initial);
   const imageRef = useRef<HTMLInputElement>(null);
+  const optionImageRefs = useRef<(HTMLInputElement | null)[]>([]);
   const points = getKangarooPointsForNumber(draft.number);
+  const optImages = draft.optionImages ?? ['', '', '', '', ''];
   const canSave =
-    Boolean(draft.textVi.trim()) && draft.options.every((o) => o.trim().length > 0);
+    Boolean(draft.textVi.trim()) &&
+    KANGAROO_CHOICES.every(
+      (_, idx) => draft.options[idx].trim().length > 0 || Boolean(optImages[idx]?.trim())
+    );
 
   return (
     <div className="rounded-2xl border border-[#e5dbd0] bg-white p-5 shadow-sm sm:p-7">
@@ -628,22 +652,74 @@ function QuestionEditor({
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {KANGAROO_CHOICES.map((letter, idx) => (
-            <div key={letter}>
-              <label className="mb-1 block text-xs font-bold text-[#786d64]">
-                Lựa chọn {letter}
-              </label>
-              <input
-                value={draft.options[idx]}
-                onChange={(e) => {
-                  const next = [...draft.options] as [string, string, string, string, string];
-                  next[idx] = e.target.value;
-                  setDraft({ ...draft, options: next });
-                }}
-                className="admin-field"
-              />
-            </div>
-          ))}
+          {KANGAROO_CHOICES.map((letter, idx) => {
+            const imgVal = optImages[idx] || '';
+            const setOptionImage = (val: string) => {
+              const next = [...optImages] as [string, string, string, string, string];
+              next[idx] = val;
+              setDraft({ ...draft, optionImages: next });
+            };
+            return (
+              <div
+                key={letter}
+                className="space-y-2 rounded-xl border border-[#e5dbd0] bg-[#faf7f2] p-3"
+              >
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-black text-[#4a4038]">Lựa chọn {letter}</label>
+                  <button
+                    type="button"
+                    onClick={() => optionImageRefs.current[idx]?.click()}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#ddd1c4] bg-white px-2 py-1 text-[11px] font-bold text-[#5c4bc4] hover:bg-[#f4f1ff]"
+                  >
+                    <ImageIcon size={12} />
+                    Tải ảnh
+                  </button>
+                  <input
+                    ref={(el) => {
+                      optionImageRefs.current[idx] = el;
+                    }}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => setOptionImage(String(reader.result || ''));
+                      reader.readAsDataURL(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
+                <input
+                  value={draft.options[idx]}
+                  onChange={(e) => {
+                    const next = [...draft.options] as [string, string, string, string, string];
+                    next[idx] = e.target.value;
+                    setDraft({ ...draft, options: next });
+                  }}
+                  placeholder={imgVal ? 'Nhãn (không bắt buộc)' : `Nội dung lựa chọn ${letter}`}
+                  className="admin-field py-2 text-sm"
+                />
+                {imgVal && (
+                  <div className="flex items-center gap-2">
+                    <img
+                      src={imgVal}
+                      alt={`Ảnh lựa chọn ${letter}`}
+                      className="h-14 max-w-[140px] rounded-lg border border-[#e0d4c6] bg-white object-contain p-0.5"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setOptionImage('')}
+                      className="text-[11px] font-bold text-[#b44351] hover:underline"
+                    >
+                      Xóa ảnh
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 

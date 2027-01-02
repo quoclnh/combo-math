@@ -147,6 +147,7 @@ export default defineSchema({
     textEn: v.optional(v.string()),
     image: v.optional(v.string()),
     options: v.array(v.string()), // 5 choices A..E
+    optionImages: v.optional(v.array(v.string())), // optional image URL/data URI per choice A..E
     answer: v.union(
       v.literal('A'),
       v.literal('B'),
