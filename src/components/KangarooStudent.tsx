@@ -7,7 +7,10 @@ import {
   Check,
   Clock,
   Eraser,
+  Eye,
   History,
+  Maximize2,
+  Minimize2,
   Minus,
   Play,
   RotateCcw,
@@ -54,8 +57,18 @@ export function KangarooStudent() {
     () => (allExams ?? []).filter((e) => e.active !== false),
     [allExams]
   );
-  const attempts = useQuery(convexApi.kangaroo.listAttempts, { limit: 15 }) ?? [];
+  const attempts = useQuery(convexApi.kangaroo.listAttempts, { limit: 100 }) ?? [];
   const recordAttempt = useMutation(convexApi.kangaroo.recordAttempt);
+
+  const attemptByExamId = useMemo(() => {
+    const map = new Map<string, KangarooAttempt>();
+    for (const item of attempts) {
+      if (!map.has(item.examId)) {
+        map.set(item.examId, item);
+      }
+    }
+    return map;
+  }, [attempts]);
 
   const [selectedExamId, setSelectedExamId] = useState<string>('');
   const activeExamId = exams.some((e) => e.id === selectedExamId)
@@ -69,6 +82,8 @@ export function KangarooStudent() {
   );
 
   const [view, setView] = useState<View>('home');
+  const [isReadOnly, setIsReadOnly] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   // Per-question language toggle state; defaults to Vietnamese ('vi')
   const [questionLangs, setQuestionLangs] = useState<Record<string, KangarooLanguage>>({});
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -87,14 +102,33 @@ export function KangarooStudent() {
     [questions]
   );
 
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+    } else {
+      void document.documentElement.requestFullscreen().catch(() => {});
+    }
+  };
+
   const confirmExit = () => {
+    if (isReadOnly) {
+      setView('home');
+      setIsReadOnly(false);
+      return;
+    }
     if (window.confirm('Thoát khỏi bài thi? Kết quả hiện tại sẽ không được lưu.')) {
       setView('home');
     }
   };
 
   const confirmSubmit = () => {
-    if (sortedQuestions.length === 0) return;
+    if (isReadOnly || sortedQuestions.length === 0) return;
     const answeredCount = sortedQuestions.filter((item) => Boolean(selections[item.id])).length;
     const blankCount = sortedQuestions.length - answeredCount;
     const ok = window.confirm(
@@ -127,7 +161,7 @@ export function KangarooStudent() {
         target?.tagName === 'SELECT';
 
       // Submit exam: Ctrl+Enter / Cmd+Enter works even from inputs
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      if (!isReadOnly && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
         e.preventDefault();
         confirmSubmit();
         return;
@@ -156,14 +190,14 @@ export function KangarooStudent() {
         setCurrentIndex((i) => Math.max(0, i - 1));
         return;
       }
-      if (e.key === 'Backspace' || e.key === 'Delete') {
+      if (!isReadOnly && (e.key === 'Backspace' || e.key === 'Delete')) {
         e.preventDefault();
         setSelections((prev) => ({ ...prev, [q.id]: undefined }));
         return;
       }
 
       const upper = e.key.toUpperCase();
-      if (KANGAROO_CHOICES.includes(upper as KangarooChoice)) {
+      if (!isReadOnly && KANGAROO_CHOICES.includes(upper as KangarooChoice)) {
         e.preventDefault();
         const choice = upper as KangarooChoice;
         setSelections((prev) => ({
@@ -177,6 +211,11 @@ export function KangarooStudent() {
         e.preventDefault();
         jumpInputRef.current?.focus();
         jumpInputRef.current?.select();
+        return;
+      }
+      if (upper === 'F') {
+        e.preventDefault();
+        toggleFullscreen();
         return;
       }
       if (upper === 'H') {
@@ -218,7 +257,7 @@ export function KangarooStudent() {
   };
 
   useEffect(() => {
-    if (view !== 'exam') return;
+    if (view !== 'exam' || isReadOnly) return;
     const interval = window.setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
@@ -233,16 +272,34 @@ export function KangarooStudent() {
     }, 1000);
     return () => window.clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, activeExam?.id, sortedQuestions.length, selections]);
+  }, [view, isReadOnly, activeExam?.id, sortedQuestions.length, selections]);
 
   const startExam = (exam: KangarooExam) => {
+    if (attemptByExamId.has(exam.id)) return;
     setSelectedExamId(exam.id);
+    setIsReadOnly(false);
     setSelections({});
     setQuestionLangs({});
     setCurrentIndex(0);
     setSecondsLeft(exam.durationMinutes * 60);
     startedAtRef.current = Date.now();
     autoSubmittedRef.current = false;
+    setShowReview(false);
+    setView('exam');
+  };
+
+  const reviewExam = (exam: KangarooExam, prevAttempt: KangarooAttempt) => {
+    const savedSelections: Record<string, KangarooChoice | undefined> = {};
+    for (const entry of prevAttempt.answers) {
+      if (entry.selected) {
+        savedSelections[entry.questionId] = entry.selected;
+      }
+    }
+    setSelectedExamId(exam.id);
+    setIsReadOnly(true);
+    setSelections(savedSelections);
+    setQuestionLangs({});
+    setCurrentIndex(0);
     setShowReview(false);
     setView('exam');
   };
@@ -254,60 +311,113 @@ export function KangarooStudent() {
     const hasEnglish = Boolean(q.textEn?.trim());
     const answeredCount = sortedQuestions.filter((item) => Boolean(selections[item.id])).length;
     const isLowTime = secondsLeft <= 300;
+    const reviewAttempt = isReadOnly ? attemptByExamId.get(activeExam.id) : undefined;
+    const reviewByQuestionId = new Map(
+      (reviewAttempt?.answers ?? []).map((entry) => [entry.questionId, entry])
+    );
+    const currentReviewEntry = reviewByQuestionId.get(q.id);
 
     return (
-      <div className="play-canvas flex min-h-screen flex-col px-4 py-5 sm:px-6">
-        <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5">
+      <div className="play-canvas flex min-h-screen flex-col px-4 py-3.5 sm:px-6">
+        <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-3.5">
           {/* Top Exam HUD */}
-          <header className="flex flex-wrap items-center justify-between gap-3">
+          <header className="flex flex-wrap items-center justify-between gap-2.5">
             <button
               type="button"
               onClick={confirmExit}
-              className="btn-cream px-3.5 py-2 text-sm"
+              className="btn-cream px-3 py-1.5 text-sm"
             >
-              <ArrowLeft size={16} />
+              <ArrowLeft size={15} />
               <span>Thoát</span>
             </button>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-game text-sm font-black shadow-sm ring-2 ${
-                  isLowTime
-                    ? 'bg-[#fff0f2] text-[#b42334] ring-[#e36b78]'
-                    : 'bg-[#fffdf4] text-[#3b3532] ring-[#e2c6a6]'
-                }`}
-              >
-                <Clock size={16} />
-                {formatTimer(secondsLeft)}
-              </span>
-              <span className="rounded-full bg-[#fffdf4] px-3 py-1.5 text-xs font-extrabold text-[#5c4bc4] ring-1 ring-[#e2c6a6]">
+              {isReadOnly ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eaf8ed] px-3.5 py-1 font-game text-xs font-black text-[#267139] ring-2 ring-[#8fd49c]">
+                  <Eye size={14} />
+                  Chế độ xem lại (chỉ đọc)
+                </span>
+              ) : (
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-game text-sm font-black shadow-sm ring-2 ${
+                    isLowTime
+                      ? 'bg-[#fff0f2] text-[#b42334] ring-[#e36b78]'
+                      : 'bg-[#fffdf4] text-[#3b3532] ring-[#e2c6a6]'
+                  }`}
+                >
+                  <Clock size={15} />
+                  {formatTimer(secondsLeft)}
+                </span>
+              )}
+              <span className="rounded-full bg-[#fffdf4] px-3 py-1 text-xs font-extrabold text-[#5c4bc4] ring-1 ring-[#e2c6a6]">
                 Đã làm: {answeredCount}/{sortedQuestions.length}
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={confirmSubmit}
-              className="btn-game px-4 py-2 text-sm"
-            >
-              <Send size={15} />
-              <span>Nộp bài</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                title={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+                aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+                className="btn-cream h-9 w-9 p-0"
+              >
+                {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              </button>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={confirmSubmit}
+                  className="btn-game px-4 py-1.5 text-sm"
+                >
+                  <Send size={14} />
+                  <span>Nộp bài</span>
+                </button>
+              )}
+            </div>
           </header>
 
           {/* Main 2-column exam layout: Question left, Palette right */}
-          <div className="grid flex-1 items-start gap-5 lg:grid-cols-[1fr_276px]">
-            <main className="flex flex-col gap-5">
-              {/* Question Card with per-question VI / EN toggle */}
-              <section key={q.id} className="quiz-banner question-in px-6 py-6 sm:px-9 sm:py-7">
+          <div className="grid flex-1 items-start gap-4 lg:grid-cols-[1fr_268px]">
+            <main className="flex flex-col gap-3.5">
+              {/* Slightly compact Question Card with per-question VI / EN toggle */}
+              <section key={q.id} className="quiz-banner question-in px-5 py-4 sm:px-7 sm:py-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-game text-sm font-black text-[#7d6854]">
                       Câu {q.number} / {sortedQuestions.length}
                     </span>
-                    <span className="rounded-full bg-[#f3f0ff] px-3 py-1 font-game text-xs font-black text-[#5c4bc4]">
+                    <span className="rounded-full bg-[#f3f0ff] px-2.5 py-0.5 font-game text-xs font-black text-[#5c4bc4]">
                       {q.points} điểm
                     </span>
+                    {isReadOnly && currentReviewEntry && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-game text-xs font-black ${
+                          currentReviewEntry.status === 'correct'
+                            ? 'bg-[#eaf8ed] text-[#1e6a32] ring-1 ring-[#8fd49c]'
+                            : currentReviewEntry.status === 'wrong'
+                            ? 'bg-[#fff0f2] text-[#b42334] ring-1 ring-[#e89ea7]'
+                            : 'bg-[#f1ece6] text-[#6d6258] ring-1 ring-[#d3c7ba]'
+                        }`}
+                      >
+                        {currentReviewEntry.status === 'correct' ? (
+                          <>
+                            <Check size={12} strokeWidth={3} />
+                            Đúng (+{formatKangarooScore(currentReviewEntry.delta)}đ)
+                          </>
+                        ) : currentReviewEntry.status === 'wrong' ? (
+                          <>
+                            <X size={12} strokeWidth={3} />
+                            Sai ({formatKangarooScore(currentReviewEntry.delta)}đ)
+                          </>
+                        ) : (
+                          <>
+                            <Minus size={12} strokeWidth={3} />
+                            Bỏ trống (0đ)
+                          </>
+                        )}
+                      </span>
+                    )}
                   </div>
 
                   {/* Per-question VI / EN toggle (defaults to VI) */}
@@ -320,7 +430,7 @@ export function KangarooStudent() {
                       <button
                         type="button"
                         onClick={() => setQuestionLangs((prev) => ({ ...prev, [q.id]: 'vi' }))}
-                        className={`rounded-lg px-2.5 py-1 font-game text-xs font-black transition ${
+                        className={`rounded-lg px-2.5 py-0.5 font-game text-xs font-black transition ${
                           activeLang === 'vi'
                             ? 'bg-[#5c4bc4] text-white'
                             : 'text-[#6e5f52] hover:bg-[#f4e7d6]'
@@ -331,7 +441,7 @@ export function KangarooStudent() {
                       <button
                         type="button"
                         onClick={() => setQuestionLangs((prev) => ({ ...prev, [q.id]: 'en' }))}
-                        className={`rounded-lg px-2.5 py-1 font-game text-xs font-black transition ${
+                        className={`rounded-lg px-2.5 py-0.5 font-game text-xs font-black transition ${
                           activeLang === 'en'
                             ? 'bg-[#5c4bc4] text-white'
                             : 'text-[#6e5f52] hover:bg-[#f4e7d6]'
@@ -343,47 +453,62 @@ export function KangarooStudent() {
                   )}
                 </div>
 
-                <h1 className="mt-4 text-xl font-black leading-snug text-[#3b3532] sm:text-2xl">
+                <h1 className="mt-3 text-lg font-black leading-snug text-[#3b3532] sm:text-xl">
                   {activeLang === 'en' && q.textEn ? q.textEn : q.textVi}
                 </h1>
 
                 {q.image && (
-                  <div className="mt-4 flex justify-center">
+                  <div className="mt-3 flex justify-center">
                     <img
                       src={q.image}
                       alt={`Hình câu ${q.number}`}
-                      className="max-h-60 rounded-2xl border-2 border-[#e6d1ba] bg-white object-contain p-1"
+                      className="max-h-52 rounded-xl border-2 border-[#e6d1ba] bg-white object-contain p-1"
                     />
                   </div>
                 )}
               </section>
 
               {/* 5 Choices A-E */}
-              <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {KANGAROO_CHOICES.map((letter, idx) => {
                   const isSelected = selected === letter;
+                  const reviewStatus = isReadOnly && isSelected ? currentReviewEntry?.status : undefined;
+                  const selectedRing =
+                    reviewStatus === 'correct'
+                      ? 'bg-[#eaf8ed] ring-4 ring-[#4fb455]/50'
+                      : reviewStatus === 'wrong'
+                      ? 'bg-[#fff0f2] ring-4 ring-[#db7474]/50'
+                      : 'scale-[1.01] bg-[#f3f0ff] ring-4 ring-[#5c4bc4]/40';
+                  const badgeColor =
+                    reviewStatus === 'correct'
+                      ? 'bg-[#4fb455] text-white'
+                      : reviewStatus === 'wrong'
+                      ? 'bg-[#db7474] text-white'
+                      : isSelected
+                      ? 'bg-[#5c4bc4] text-white'
+                      : 'bg-[#f4ece2] text-[#4c4036]';
                   return (
                     <button
                       key={letter}
                       type="button"
-                      onClick={() =>
+                      disabled={isReadOnly}
+                      onClick={() => {
+                        if (isReadOnly) return;
                         setSelections((prev) => ({
                           ...prev,
                           [q.id]: prev[q.id] === letter ? undefined : letter,
-                        }))
-                      }
-                      className={`choice-tile ${CHOICE_TILES[idx]} flex min-h-[68px] items-center gap-3.5 px-5 py-3 text-left ${
-                        isSelected ? 'scale-[1.01] bg-[#f3f0ff] ring-4 ring-[#5c4bc4]/40' : ''
-                      }`}
+                        }));
+                      }}
+                      className={`choice-tile ${CHOICE_TILES[idx]} flex min-h-[56px] items-center gap-3 px-4 py-2.5 text-left ${
+                        isSelected ? selectedRing : ''
+                      } ${isReadOnly ? 'cursor-default' : ''}`}
                     >
                       <span
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-game text-base font-black ${
-                          isSelected ? 'bg-[#5c4bc4] text-white' : 'bg-[#f4ece2] text-[#4c4036]'
-                        }`}
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-game text-sm font-black ${badgeColor}`}
                       >
                         {letter}
                       </span>
-                      <span className="font-game text-lg font-black text-[#3b3532]">
+                      <span className="font-game text-base font-black text-[#3b3532] sm:text-lg">
                         {q.options[idx]}
                       </span>
                     </button>
@@ -392,22 +517,22 @@ export function KangarooStudent() {
               </section>
 
               {/* Navigation controls */}
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <button
                   type="button"
                   disabled={currentIndex === 0}
                   onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
-                  className="btn-cream px-5 py-2.5 text-sm"
+                  className="btn-cream px-4 py-2 text-sm"
                 >
-                  <ArrowLeft size={16} />
+                  <ArrowLeft size={15} />
                   <span>Câu trước</span>
                 </button>
 
-                {selected && (
+                {!isReadOnly && selected && (
                   <button
                     type="button"
                     onClick={() => setSelections((prev) => ({ ...prev, [q.id]: undefined }))}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/85 px-4 py-2 text-xs font-extrabold text-[#786d64] ring-1 ring-[#dfc8ae] hover:bg-white"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/85 px-3.5 py-1.5 text-xs font-extrabold text-[#786d64] ring-1 ring-[#dfc8ae] hover:bg-white"
                   >
                     <Eraser size={14} />
                     <span>Bỏ chọn</span>
@@ -420,10 +545,10 @@ export function KangarooStudent() {
                   onClick={() =>
                     setCurrentIndex((i) => Math.min(sortedQuestions.length - 1, i + 1))
                   }
-                  className="btn-game px-5 py-2.5 text-sm"
+                  className="btn-game px-4 py-2 text-sm"
                 >
                   <span>Câu tiếp</span>
-                  <ArrowRight size={16} />
+                  <ArrowRight size={15} />
                 </button>
               </div>
             </main>
@@ -441,25 +566,51 @@ export function KangarooStudent() {
                 {sortedQuestions.map((item, idx) => {
                   const isCurrent = idx === currentIndex;
                   const picked = selections[item.id];
+                  const entry = reviewByQuestionId.get(item.id);
                   const tierColor =
                     item.points === 3
                       ? 'border-[#6ac46e]'
                       : item.points === 4
                       ? 'border-[#d7b54b]'
                       : 'border-[#db7474]';
+
+                  let cellClass = '';
+                  if (isReadOnly && entry) {
+                    const statusStyle =
+                      entry.status === 'correct'
+                        ? 'border-[#4fb455] bg-[#eaf8ed] text-[#1e6a32]'
+                        : entry.status === 'wrong'
+                        ? 'border-[#db7474] bg-[#fff0f2] text-[#b42334]'
+                        : 'border-[#bfb3a6] bg-[#f1ece6] text-[#6d6258]';
+                    cellClass = `${statusStyle} ${isCurrent ? 'scale-105 ring-2 ring-[#5c4bc4]' : ''}`;
+                  } else {
+                    cellClass = `${tierColor} ${
+                      isCurrent
+                        ? 'scale-105 border-[#45369f] bg-[#5c4bc4] text-white'
+                        : picked
+                        ? 'bg-[#e8e3ff] text-[#3f309e]'
+                        : 'bg-white text-[#6c5f55] hover:bg-[#faf4ec]'
+                    }`;
+                  }
+
+                  const statusLabel =
+                    isReadOnly && entry
+                      ? entry.status === 'correct'
+                        ? ' — Đúng'
+                        : entry.status === 'wrong'
+                        ? ' — Sai'
+                        : ' — Bỏ trống'
+                      : picked
+                      ? ` — Đã chọn ${picked}`
+                      : ' — Chưa làm';
+
                   return (
                     <button
                       key={item.id}
                       type="button"
                       onClick={() => setCurrentIndex(idx)}
-                      title={`Câu ${item.number} (${item.points} điểm)${picked ? ` — Đã chọn ${picked}` : ' — Chưa làm'}`}
-                      className={`flex h-9 w-full items-center justify-center rounded-lg border-2 font-game text-xs font-black transition ${tierColor} ${
-                        isCurrent
-                          ? 'scale-105 border-[#45369f] bg-[#5c4bc4] text-white'
-                          : picked
-                          ? 'bg-[#e8e3ff] text-[#3f309e]'
-                          : 'bg-white text-[#6c5f55] hover:bg-[#faf4ec]'
-                      }`}
+                      title={`Câu ${item.number} (${item.points} điểm)${statusLabel}`}
+                      className={`flex h-9 w-full items-center justify-center rounded-lg border-2 font-game text-xs font-black transition ${cellClass}`}
                     >
                       {item.number}
                     </button>
@@ -467,17 +618,34 @@ export function KangarooStudent() {
                 })}
               </div>
 
-              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-[#786d64]">
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm border-2 border-[#6ac46e]" />3đ
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm border-2 border-[#d7b54b]" />4đ
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-2.5 w-2.5 rounded-sm border-2 border-[#db7474]" />5đ
-                </span>
-              </div>
+              {isReadOnly ? (
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-[#786d64]">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-sm border border-[#4fb455] bg-[#eaf8ed]" />
+                    Đúng
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-sm border border-[#db7474] bg-[#fff0f2]" />
+                    Sai
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-sm border border-[#bfb3a6] bg-[#f1ece6]" />
+                    Bỏ trống
+                  </span>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-bold text-[#786d64]">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-sm border-2 border-[#6ac46e]" />3đ
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-sm border-2 border-[#d7b54b]" />4đ
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2.5 w-2.5 rounded-sm border-2 border-[#db7474]" />5đ
+                  </span>
+                </div>
+              )}
 
               {/* Jump to question form */}
               <form onSubmit={handleJumpSubmit} className="border-t border-[#efe2d3] pt-3">
@@ -500,8 +668,9 @@ export function KangarooStudent() {
                 <ShortcutRow keys="⌫" label="Bỏ chọn" />
                 <ShortcutRow keys="← / →" label="Câu trước / tiếp" />
                 <ShortcutRow keys="G" label="Nhảy tới câu" />
-                <ShortcutRow keys="L" label="Đổi VI / EN" />
-                <ShortcutRow keys="Ctrl+↵" label="Nộp bài" />
+                <ShortcutRow keys="L" label="Đổi ngôn ngữ" />
+                <ShortcutRow keys="F" label="Toàn màn hình" />
+                <ShortcutRow keys="Ctrl + ↵" label="Nộp bài" />
                 <ShortcutRow keys="H" label="Về trang chủ" />
               </div>
             </aside>
@@ -711,6 +880,8 @@ export function KangarooStudent() {
             <div className="space-y-3">
               {exams.map((exam) => {
                 const isSelected = exam.id === activeExamId;
+                const doneAttempt = attemptByExamId.get(exam.id);
+                const isDone = Boolean(doneAttempt);
                 return (
                   <div
                     key={exam.id}
@@ -721,29 +892,60 @@ export function KangarooStudent() {
                         : 'border-[#e6d2bc] bg-white hover:border-[#c9aa89]'
                     }`}
                   >
-                    <div>
-                      <p className="font-game text-base font-black text-[#3b3532]">
-                        {exam.title}
-                        {exam.year ? ` (${exam.year})` : ''}
-                      </p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-game text-base font-black text-[#3b3532]">
+                          {exam.title}
+                          {exam.year ? ` (${exam.year})` : ''}
+                        </p>
+                        {isDone ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#eaf8ed] px-2.5 py-0.5 text-[11px] font-extrabold text-[#267139] ring-1 ring-[#9bd6a7]">
+                            <Check size={12} strokeWidth={3} />
+                            Đã làm
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-[#f5efe8] px-2.5 py-0.5 text-[11px] font-extrabold text-[#786d64] ring-1 ring-[#e2d4c3]">
+                            Chưa làm
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs font-semibold text-[#786d64]">
                         {exam.durationMinutes} phút
                         {exam.description ? ` · ${exam.description}` : ''}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={isSelected && sortedQuestions.length === 0}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (isSelected && sortedQuestions.length > 0) startExam(exam);
-                        else setSelectedExamId(exam.id);
-                      }}
-                      className="btn-game px-5 py-2.5 text-sm"
-                    >
-                      <Play size={16} fill="currentColor" />
-                      {isSelected ? `Bắt đầu (${sortedQuestions.length} câu)` : 'Chọn đề'}
-                    </button>
+                    {isDone && doneAttempt ? (
+                      <button
+                        type="button"
+                        disabled={isSelected && sortedQuestions.length === 0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isSelected && sortedQuestions.length > 0) {
+                            reviewExam(exam, doneAttempt);
+                          } else {
+                            setSelectedExamId(exam.id);
+                          }
+                        }}
+                        className="btn-cream px-5 py-2.5 text-sm"
+                      >
+                        <Eye size={16} />
+                        {isSelected ? 'Xem lại' : 'Chọn đề'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isSelected && sortedQuestions.length === 0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isSelected && sortedQuestions.length > 0) startExam(exam);
+                          else setSelectedExamId(exam.id);
+                        }}
+                        className="btn-game px-5 py-2.5 text-sm"
+                      >
+                        <Play size={16} fill="currentColor" />
+                        {isSelected ? `Bắt đầu (${sortedQuestions.length} câu)` : 'Chọn đề'}
+                      </button>
+                    )}
                   </div>
                 );
               })}
