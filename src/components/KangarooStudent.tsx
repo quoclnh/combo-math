@@ -71,9 +71,12 @@ export function KangarooStudent() {
   }, [attempts]);
 
   const [selectedExamId, setSelectedExamId] = useState<string>('');
-  const activeExamId = exams.some((e) => e.id === selectedExamId)
-    ? selectedExamId
-    : exams[0]?.id || '';
+  const [pendingEntry, setPendingEntry] = useState<{
+    mode: 'start' | 'review';
+    examId: string;
+    attempt?: KangarooAttempt;
+  } | null>(null);
+  const activeExamId = exams.some((e) => e.id === selectedExamId) ? selectedExamId : '';
   const activeExam = exams.find((e) => e.id === activeExamId) ?? null;
 
   const questions = useQuery(
@@ -274,9 +277,7 @@ export function KangarooStudent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, isReadOnly, activeExam?.id, sortedQuestions.length, selections]);
 
-  const startExam = (exam: KangarooExam) => {
-    if (attemptByExamId.has(exam.id)) return;
-    setSelectedExamId(exam.id);
+  const openStartView = (exam: KangarooExam) => {
     setIsReadOnly(false);
     setSelections({});
     setQuestionLangs({});
@@ -288,20 +289,54 @@ export function KangarooStudent() {
     setView('exam');
   };
 
-  const reviewExam = (exam: KangarooExam, prevAttempt: KangarooAttempt) => {
+  const openReviewView = (prevAttempt: KangarooAttempt) => {
     const savedSelections: Record<string, KangarooChoice | undefined> = {};
     for (const entry of prevAttempt.answers) {
       if (entry.selected) {
         savedSelections[entry.questionId] = entry.selected;
       }
     }
-    setSelectedExamId(exam.id);
     setIsReadOnly(true);
     setSelections(savedSelections);
     setQuestionLangs({});
     setCurrentIndex(0);
     setShowReview(false);
     setView('exam');
+  };
+
+  useEffect(() => {
+    if (!pendingEntry) return;
+    if (activeExamId !== pendingEntry.examId || questions === undefined) return;
+    const exam = exams.find((e) => e.id === pendingEntry.examId);
+    if (!exam || questions.length === 0) {
+      setPendingEntry(null);
+      return;
+    }
+    if (pendingEntry.mode === 'review' && pendingEntry.attempt) {
+      openReviewView(pendingEntry.attempt);
+    } else if (pendingEntry.mode === 'start') {
+      openStartView(exam);
+    }
+    setPendingEntry(null);
+  }, [pendingEntry, activeExamId, questions, exams]);
+
+  const startExam = (exam: KangarooExam) => {
+    if (attemptByExamId.has(exam.id)) return;
+    if (activeExamId === exam.id && questions && questions.length > 0) {
+      openStartView(exam);
+      return;
+    }
+    setSelectedExamId(exam.id);
+    setPendingEntry({ mode: 'start', examId: exam.id });
+  };
+
+  const reviewExam = (exam: KangarooExam, prevAttempt: KangarooAttempt) => {
+    if (activeExamId === exam.id && questions && questions.length > 0) {
+      openReviewView(prevAttempt);
+      return;
+    }
+    setSelectedExamId(exam.id);
+    setPendingEntry({ mode: 'review', examId: exam.id, attempt: prevAttempt });
   };
 
   if (view === 'exam' && activeExam && sortedQuestions.length > 0) {
@@ -880,9 +915,9 @@ export function KangarooStudent() {
           </div>
         </section>
 
-        {/* Exam Selector */}
+        {/* Exam List */}
         <section className="cream-card space-y-4 p-5 sm:p-6">
-          <h2 className="text-lg font-black text-[#3b3532]">Chọn đề thi</h2>
+          <h2 className="text-lg font-black text-[#3b3532]">Danh sách đề thi</h2>
           {exams.length === 0 ? (
             <p className="rounded-xl border border-dashed border-[#d9c0a3] bg-white px-4 py-8 text-center text-sm font-semibold text-[#786d64]">
               Chưa có đề thi Kangaroo nào.
@@ -890,18 +925,13 @@ export function KangarooStudent() {
           ) : (
             <div className="space-y-3">
               {exams.map((exam) => {
-                const isSelected = exam.id === activeExamId;
                 const doneAttempt = attemptByExamId.get(exam.id);
                 const isDone = Boolean(doneAttempt);
+                const isLoadingThis = pendingEntry?.examId === exam.id;
                 return (
                   <div
                     key={exam.id}
-                    onClick={() => setSelectedExamId(exam.id)}
-                    className={`flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-2xl border-[3px] px-4 py-3.5 transition ${
-                      isSelected
-                        ? 'border-[#5c4bc4] bg-[#f4f1ff]'
-                        : 'border-[#e6d2bc] bg-white hover:border-[#c9aa89]'
-                    }`}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-[3px] border-[#e6d2bc] bg-white px-4 py-3.5"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -928,33 +958,22 @@ export function KangarooStudent() {
                     {isDone && doneAttempt ? (
                       <button
                         type="button"
-                        disabled={isSelected && sortedQuestions.length === 0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (isSelected && sortedQuestions.length > 0) {
-                            reviewExam(exam, doneAttempt);
-                          } else {
-                            setSelectedExamId(exam.id);
-                          }
-                        }}
+                        disabled={Boolean(pendingEntry)}
+                        onClick={() => reviewExam(exam, doneAttempt)}
                         className="btn-cream px-5 py-2.5 text-sm"
                       >
                         <Eye size={16} />
-                        {isSelected ? 'Xem lại' : 'Chọn đề'}
+                        {isLoadingThis ? 'Đang tải...' : 'Xem lại'}
                       </button>
                     ) : (
                       <button
                         type="button"
-                        disabled={isSelected && sortedQuestions.length === 0}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (isSelected && sortedQuestions.length > 0) startExam(exam);
-                          else setSelectedExamId(exam.id);
-                        }}
+                        disabled={Boolean(pendingEntry)}
+                        onClick={() => startExam(exam)}
                         className="btn-game px-5 py-2.5 text-sm"
                       >
                         <Play size={16} fill="currentColor" />
-                        {isSelected ? `Bắt đầu (${sortedQuestions.length} câu)` : 'Chọn đề'}
+                        {isLoadingThis ? 'Đang tải...' : 'Bắt đầu'}
                       </button>
                     )}
                   </div>
